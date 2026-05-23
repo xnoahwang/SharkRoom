@@ -381,26 +381,47 @@ function Results({ data, videoUrl }: { data: AnalyzeResponse; videoUrl: string }
         </CardContent>
       </Card>
 
-      {/* Tabs */}
-      <Tabs defaultValue="consolidated">
+      {/* Tabs: Feedback / Q&A */}
+      <Tabs defaultValue="feedback">
         <TabsList className="w-full">
-          <TabsTrigger value="consolidated" className="flex-1">📋 Summary</TabsTrigger>
-          {judge_feedback.map(j => (
-            <TabsTrigger key={j.role} value={j.role} className="flex-1">
-              {j.emoji} {j.label}
-            </TabsTrigger>
-          ))}
+          <TabsTrigger value="feedback" className="flex-1">💬 Feedback</TabsTrigger>
+          <TabsTrigger value="qa" className="flex-1">🎯 Q&amp;A</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="consolidated" className="mt-4">
-          <ConsolidatedView data={consolidated} />
+        {/* ── Feedback tab ── */}
+        <TabsContent value="feedback" className="mt-4">
+          <Tabs defaultValue="consolidated">
+            <TabsList className="w-full">
+              <TabsTrigger value="consolidated" className="flex-1">📋 Summary</TabsTrigger>
+              {judge_feedback.map(j => (
+                <TabsTrigger key={j.role} value={j.role} className="flex-1">
+                  {j.emoji} {j.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+
+            <TabsContent value="consolidated" className="mt-4">
+              <ConsolidatedView data={consolidated} />
+            </TabsContent>
+
+            {judge_feedback.map(j => (
+              <TabsContent key={j.role} value={j.role} className="mt-4">
+                <JudgeCard judge={j} analysis={analysis} />
+              </TabsContent>
+            ))}
+          </Tabs>
         </TabsContent>
 
-        {judge_feedback.map(j => (
-          <TabsContent key={j.role} value={j.role} className="mt-4">
-            <JudgeCard judge={j} analysis={analysis} />
-          </TabsContent>
-        ))}
+        {/* ── Q&A tab ── */}
+        <TabsContent value="qa" className="mt-4">
+          <Card>
+            <CardContent className="pt-8 pb-8 text-center text-muted-foreground">
+              <p className="text-4xl mb-3">🎯</p>
+              <p className="font-medium">Q&amp;A Practice</p>
+              <p className="text-sm mt-1">Coming soon — practice answering tough questions from each judge.</p>
+            </CardContent>
+          </Card>
+        </TabsContent>
       </Tabs>
     </div>
   )
