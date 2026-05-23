@@ -5,7 +5,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import type { AnalyzeResponse, JudgeFeedback, FeedbackItem } from "@/lib/types"
+import type { AnalyzeResponse, JudgeFeedback, FeedbackItem, PersonaConfig, PersonaId, PersonaFeedback } from "@/lib/types"
+import { PERSONAS } from "@/lib/types"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -164,7 +165,38 @@ function ScoreRing({ score }: { score: number }) {
 
 // ─── Judge card ───────────────────────────────────────────────────────────────
 
-function JudgeCard({ judge }: { judge: JudgeFeedback }) {
+function JudgeCard({ judge, analysis }: { judge: JudgeFeedback; analysis: AnalyzeResponse["analysis"] }) {
+  const [personaFeedback, setPersonaFeedback] = useState<string | null>(null)
+  const [activePersona, setActivePersona] = useState<PersonaId | null>(null)
+  const [loadingPersona, setLoadingPersona] = useState<PersonaId | null>(null)
+
+  const availablePersonas = PERSONAS.filter(p => p.availableFor.includes(judge.role))
+
+  async function handlePersona(persona: PersonaConfig) {
+    if (activePersona === persona.id) {
+      // toggle off
+      setActivePersona(null)
+      setPersonaFeedback(null)
+      return
+    }
+    setLoadingPersona(persona.id)
+    setActivePersona(persona.id)
+    setPersonaFeedback(null)
+    try {
+      const res = await fetch("/api/persona", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ personaId: persona.id, analysis }),
+      })
+      const data = await res.json()
+      setPersonaFeedback(data.feedback)
+    } catch {
+      setPersonaFeedback("Failed to load persona feedback.")
+    } finally {
+      setLoadingPersona(null)
+    }
+  }
+
   return (
     <Card className="h-full">
       <CardHeader className="pb-3">
@@ -178,8 +210,55 @@ function JudgeCard({ judge }: { judge: JudgeFeedback }) {
         <p className="text-xs text-muted-foreground mt-1 italic">
           &ldquo;{judge.top_concern}&rdquo;
         </p>
+
+        {/* Persona buttons */}
+        {availablePersonas.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 mt-3 pt-3 border-t border-border">
+            <span className="text-xs text-muted-foreground self-center mr-1">Ask as:</span>
+            {availablePersonas.map(p => (
+              <button
+                key={p.id}
+                onClick={() => handlePersona(p)}
+                disabled={loadingPersona !== null}
+                className={`
+                  text-xs px-2.5 py-1 rounded-full border transition-all
+                  ${activePersona === p.id
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-background border-border hover:border-primary hover:text-primary"
+                  }
+                  ${loadingPersona === p.id ? "animate-pulse" : ""}
+                  disabled:opacity-50 disabled:cursor-not-allowed
+                `}
+              >
+                {p.emoji} {p.name}
+              </button>
+            ))}
+          </div>
+        )}
       </CardHeader>
+
       <CardContent className="space-y-4">
+        {/* Persona feedback */}
+        {activePersona && (
+          <div className="rounded-lg bg-muted/50 border border-border p-4">
+            {loadingPersona ? (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground animate-pulse">
+                <span>⏳</span>
+                <span>Getting {PERSONAS.find(p => p.id === activePersona)?.name}&apos;s take…</span>
+              </div>
+            ) : personaFeedback ? (
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-primary mb-2">
+                  {PERSONAS.find(p => p.id === activePersona)?.emoji}{" "}
+                  {PERSONAS.find(p => p.id === activePersona)?.name} says:
+                </p>
+                <p className="text-sm leading-relaxed whitespace-pre-wrap">{personaFeedback}</p>
+              </div>
+            ) : null}
+          </div>
+        )}
+
+        {/* Generic feedback */}
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-green-700 mb-2">Strengths</p>
           <ul className="space-y-1">
@@ -319,7 +398,7 @@ function Results({ data, videoUrl }: { data: AnalyzeResponse; videoUrl: string }
 
         {judge_feedback.map(j => (
           <TabsContent key={j.role} value={j.role} className="mt-4">
-            <JudgeCard judge={j} />
+            <JudgeCard judge={j} analysis={analysis} />
           </TabsContent>
         ))}
       </Tabs>
