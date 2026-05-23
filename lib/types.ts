@@ -95,7 +95,7 @@ export const PERSONAS: PersonaConfig[] = [
   { id: "mark-cuban", name: "Mark Cuban", title: "Shark Tank", emoji: "🦈", availableFor: ["investor"] },
   { id: "barbara-corcoran", name: "Barbara Corcoran", title: "Shark Tank", emoji: "🌸", availableFor: ["investor"] },
   { id: "kevin-oleary", name: "Kevin O'Leary", title: "Mr. Wonderful", emoji: "💰", availableFor: ["investor", "cfo"] },
-  { id: "jensen-huang", name: "Jensen Huang", title: "NVIDIA CEO", emoji: "⚡", availableFor: ["cfo", "cto"] },
+  { id: "jensen-huang", name: "Jensen Huang", title: "NVIDIA CEO", emoji: "⚡", availableFor: ["cto"] },
   { id: "warren-buffett", name: "Warren Buffett", title: "Oracle of Omaha", emoji: "🎩", availableFor: ["cfo"] },
   { id: "elon-musk", name: "Elon Musk", title: "First Principles", emoji: "🚀", availableFor: ["cto"] },
   { id: "linus-torvalds", name: "Linus Torvalds", title: "Linux Creator", emoji: "🐧", availableFor: ["cto"] },
