@@ -1,0 +1,33 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+
+# Node
+node_modules/
+.next/
+dist/
+build/
+*.log
+
+# Env / secrets
+.env
+.env.local
+.env.*.local
+
+# Practice folder — local rehearsal only, not shipped
+practice/*/.venv/
+practice/*/__pycache__/
+practice/*/notes.json

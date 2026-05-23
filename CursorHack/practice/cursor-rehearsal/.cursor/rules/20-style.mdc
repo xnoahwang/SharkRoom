@@ -1,0 +1,13 @@
+---
+description: Code style
+alwaysApply: true
+---
+
+# Style
+
+- Python 3.11+, standard library only
+- Use type hints
+- Early returns, no deep nesting
+- Functions under 40 lines
+- Errors: raise typed exceptions at boundaries, never silently catch
+- Comments explain "why", not "what"

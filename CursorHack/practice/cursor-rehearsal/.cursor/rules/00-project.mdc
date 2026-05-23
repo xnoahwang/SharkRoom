@@ -1,0 +1,23 @@
+---
+description: Project context and goals
+alwaysApply: true
+---
+
+# Project
+
+Quick Notes is a tiny single-file Python CLI for capturing thoughts without
+breaking flow. Single user, local file storage, zero dependencies.
+
+## Core loop
+1. User runs `python notes.py "<text>"` and the entry is saved
+2. User runs `python notes.py --list` and sees recent entries
+
+## Out of scope
+- Editing, deleting, tagging, searching
+- Any UI beyond stdin/stdout
+- External dependencies
+
+## Constraints
+- Only the Python standard library
+- Single file: `notes.py`
+- Data file: `notes.json`
