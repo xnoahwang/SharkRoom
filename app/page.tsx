@@ -5,8 +5,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import type { AnalyzeResponse, JudgeFeedback, FeedbackItem, PersonaConfig, PersonaId, PersonaFeedback } from "@/lib/types"
-import { PERSONAS } from "@/lib/types"
+import type { AnalyzeResponse, JudgeFeedback, FeedbackItem, PersonaConfig, PersonaId, JudgeRole } from "@/lib/types"
+import { PERSONAS, JUDGE_CONFIGS } from "@/lib/types"
+import { QAPanel } from "@/components/qa-panel"
+import { ANALYSIS_SESSION_KEY } from "@/lib/types"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -359,6 +361,13 @@ function ConsolidatedView({ data }: { data: AnalyzeResponse["consolidated"] }) {
 function Results({ data, videoUrl }: { data: AnalyzeResponse; videoUrl: string }) {
   const { analysis, judge_feedback, consolidated } = data
 
+  // Persist analysis to sessionStorage for Q&A
+  useEffect(() => {
+    sessionStorage.setItem(ANALYSIS_SESSION_KEY, JSON.stringify(analysis))
+  }, [analysis])
+
+  const activeRoles = judge_feedback.map(j => j.role) as JudgeRole[]
+
   return (
     <div className="space-y-8">
       {/* Video player */}
@@ -414,13 +423,7 @@ function Results({ data, videoUrl }: { data: AnalyzeResponse; videoUrl: string }
 
         {/* ── Q&A tab ── */}
         <TabsContent value="qa" className="mt-4">
-          <Card>
-            <CardContent className="pt-8 pb-8 text-center text-muted-foreground">
-              <p className="text-4xl mb-3">🎯</p>
-              <p className="font-medium">Q&amp;A Practice</p>
-              <p className="text-sm mt-1">Coming soon — practice answering tough questions from each judge.</p>
-            </CardContent>
-          </Card>
+          <QAPanel analysis={analysis} activeRoles={activeRoles} />
         </TabsContent>
       </Tabs>
     </div>

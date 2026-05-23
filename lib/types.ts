@@ -109,6 +109,25 @@ export interface PersonaFeedback {
   feedback: string  // free-form text, not structured
 }
 
+// ─── Q&A session ──────────────────────────────────────────────────────────────
+
+export interface QATurn {
+  role: JudgeRole
+  personaId: PersonaId | null        // null = generic
+  personaName: string                // display name
+  question: string                   // question asked
+  answer_summary: string             // Gemini's analysis of the answer video
+  on_topic: boolean                  // did the answer address the question?
+  feedback: string                   // persona-flavored feedback on the answer
+}
+
+export interface QASession {
+  turns: QATurn[]
+}
+
+export const QA_SESSION_KEY = "sharkroom_qa_session"
+export const ANALYSIS_SESSION_KEY = "sharkroom_analysis"
+
 
 export interface AnalyzeResponse {
   analysis: VideoAnalysis
