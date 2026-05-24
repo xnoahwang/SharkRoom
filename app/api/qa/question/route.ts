@@ -93,8 +93,12 @@ export async function POST(req: NextRequest) {
             buildQuestionPrompt(personaName, role, analysis, history)
         )
         const question = result.response.text().trim()
+        const u = result.response.usageMetadata
 
-        return NextResponse.json({ question })
+        return NextResponse.json({
+            question,
+            tokens: { input: u?.promptTokenCount ?? 0, output: u?.candidatesTokenCount ?? 0, total: u?.totalTokenCount ?? 0 }
+        })
     } catch (err) {
         console.error("[/api/qa/question]", err)
         return NextResponse.json({ error: "Failed to generate question." }, { status: 500 })

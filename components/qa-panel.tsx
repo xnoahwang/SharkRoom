@@ -260,9 +260,10 @@ function TurnHistory({ turns }: { turns: QATurn[] }) {
 
 // ─── Main Q&A panel ───────────────────────────────────────────────────────────
 
-export function QAPanel({ analysis, activeRoles }: {
+export function QAPanel({ analysis, activeRoles, onTokens }: {
     analysis: VideoAnalysis
     activeRoles: JudgeRole[]
+    onTokens?: (t: { input: number; output: number; total: number }) => void
 }) {
     const [session, setSession] = useState<QASession>(() => loadSession())
     const [qaState, setQaState] = useState<QAState>("selecting")
@@ -295,6 +296,7 @@ export function QAPanel({ analysis, activeRoles }: {
             const data = await res.json()
             if (!res.ok) throw new Error(data.error)
             setCurrentQuestion(data.question)
+            if (data.tokens) onTokens?.(data.tokens)
             setQaState("recording")
         } catch (err) {
             setError(err instanceof Error ? err.message : "Failed to generate question")
@@ -318,6 +320,7 @@ export function QAPanel({ analysis, activeRoles }: {
             const res = await fetch("/api/qa/evaluate", { method: "POST", body: formData })
             const data = await res.json()
             if (!res.ok) throw new Error(data.error)
+            if (data.tokens) onTokens?.(data.tokens)
 
             const newTurn: QATurn = {
                 role: selectedRole,

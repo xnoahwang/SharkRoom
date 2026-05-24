@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server"
-import { analyzeVideo, buildRoleGroups, consolidateFeedback, factCheckTranscript } from "@/lib/llm/gemini"
+import { analyzeVideo, buildRoleGroups, consolidateFeedback, factCheckTranscript, TokenTracker } from "@/lib/llm/gemini"
 import { GoogleGenerativeAI } from "@google/generative-ai"
 import { isDemoMode, streamDemoAnalysis } from "@/lib/demo-mode"
 
@@ -27,25 +27,16 @@ export async function POST(req: NextRequest) {
     const contextPdf = formData.get("contextPdf") as File | null
 
     if (!file) {
-        return new Response(
-            sseEvent({ type: "error", message: "No video file provided" }),
-            { status: 400, headers: { "Content-Type": "text/event-stream" } }
-        )
+        return new Response(sseEvent({ type: "error", message: "No video file provided" }), { status: 400, headers: { "Content-Type": "text/event-stream" } })
     }
 
     const allowedTypes = ["video/mp4", "video/webm", "video/quicktime", "video/x-msvideo"]
     if (!allowedTypes.includes(file.type)) {
-        return new Response(
-            sseEvent({ type: "error", message: `Unsupported file type: ${file.type}` }),
-            { status: 400, headers: { "Content-Type": "text/event-stream" } }
-        )
+        return new Response(sseEvent({ type: "error", message: `Unsupported file type: ${file.type}` }), { status: 400, headers: { "Content-Type": "text/event-stream" } })
     }
 
     if (file.size > 200 * 1024 * 1024) {
-        return new Response(
-            sseEvent({ type: "error", message: "File too large. Max 200MB." }),
-            { status: 400, headers: { "Content-Type": "text/event-stream" } }
-        )
+        return new Response(sseEvent({ type: "error", message: "File too large. Max 200MB." }), { status: 400, headers: { "Content-Type": "text/event-stream" } })
     }
 
     const buffer = Buffer.from(await file.arrayBuffer())
@@ -62,6 +53,27 @@ export async function POST(req: NextRequest) {
                     return
                 }
 
+                const tracker = new TokenTracker()
+                let lastPushedTotal = 0
+
+                function pushTokenDelta() {
+                    const current = tracker.get()
+                    const delta = current.total - lastPushedTotal
+                    if (delta > 0) {
+                        const prev = lastPushedTotal
+                        // Calculate incremental input/output proportionally
+                        const ratio = delta / current.total
+                        push({
+                            type: "token_update", tokens: {
+                                input: Math.round(current.input * ratio),
+                                output: Math.round(current.output * ratio),
+                                total: delta,
+                            }
+                        })
+                        lastPushedTotal = current.total
+                    }
+                }
+
                 // Step 0: Extract PDF text if provided
                 let pitchContext = contextText.trim()
                 if (contextPdf) {
@@ -75,13 +87,15 @@ export async function POST(req: NextRequest) {
 
                 // Step 1: Analyze video
                 push({ type: "progress", step: "analyzing_video", label: "Analyzing video with Gemini…", pct: hasContext ? 15 : 10 })
-                const analysis = await analyzeVideo(buffer, file.type, pitchContext || undefined)
+                const analysis = await analyzeVideo(buffer, file.type, pitchContext || undefined, tracker)
                 push({ type: "progress", step: "analyzed", label: "Video analyzed", pct: 30 })
+                pushTokenDelta()
 
                 // Step 2: Fact check
                 push({ type: "progress", step: "fact_checking", label: "Fact-checking claims with Google Search…", pct: 35 })
-                const factCheck = await factCheckTranscript(analysis.transcript)
+                const factCheck = await factCheckTranscript(analysis.transcript, tracker)
                 push({ type: "progress", step: "fact_checked", label: `Fact check complete — ${factCheck.claims.length} claims verified`, pct: 50 })
+                pushTokenDelta()
 
                 // Step 3: Judge feedback
                 push({ type: "progress", step: "judges", label: "Getting judge feedback…", pct: 55 })
@@ -91,13 +105,16 @@ export async function POST(req: NextRequest) {
                     (name: string, done: number, total: number) => {
                         const pct = 55 + Math.round((done / total) * 30)
                         push({ type: "progress", step: "judge_feedback", label: `${name} reviewed…`, pct })
+                        pushTokenDelta()
                     },
-                    pitchContext || undefined
+                    pitchContext || undefined,
+                    tracker
                 )
 
                 // Step 4: Consolidate
                 push({ type: "progress", step: "consolidating", label: "Consolidating feedback…", pct: 88 })
-                const consolidated = await consolidateFeedback(roles)
+                const consolidated = await consolidateFeedback(roles, tracker)
+                pushTokenDelta()
 
                 push({ type: "done", data: { analysis, roles, consolidated, factCheck, hasContext } })
             } catch (err) {

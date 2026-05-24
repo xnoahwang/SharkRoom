@@ -118,9 +118,17 @@ export async function POST(req: NextRequest) {
             buildEvaluationPrompt(personaName, role, question, analysis, answerSummary, history, gazeReport)
         )
         const evalText = evalResult.response.text().trim()
-        const { on_topic, feedback } = JSON.parse(evalText.trim().replace(/^```(?:json)?\\s*/,"").replace(/\\s*```$/,""))
+        const { on_topic, feedback } = JSON.parse(evalText.trim().replace(/^```(?:json)?\\s*/, "").replace(/\\s*```$/, ""))
 
-        return NextResponse.json({ answer_summary: answerSummary, on_topic, feedback })
+        const su = summaryResult.response.usageMetadata
+        const eu = evalResult.response.usageMetadata
+        const tokens = {
+            input: (su?.promptTokenCount ?? 0) + (eu?.promptTokenCount ?? 0),
+            output: (su?.candidatesTokenCount ?? 0) + (eu?.candidatesTokenCount ?? 0),
+            total: (su?.totalTokenCount ?? 0) + (eu?.totalTokenCount ?? 0),
+        }
+
+        return NextResponse.json({ answer_summary: answerSummary, on_topic, feedback, tokens })
     } catch (err) {
         console.error("[/api/qa/evaluate]", err)
         return NextResponse.json({ error: "Evaluation failed." }, { status: 500 })
