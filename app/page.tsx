@@ -135,12 +135,16 @@ function UploadZone({ onSubmit, isLoading, state, progress }: {
   progress: ProgressState
 }) {
   const [step, setStep] = useState<1 | 2>(1)
-  const [contextText, setContextText] = useState(() => {
-    try { return sessionStorage.getItem(CONTEXT_SESSION_KEY) ?? "" } catch { return "" }
-  })
+  const [contextText, setContextText] = useState("")
   const [contextPdf, setContextPdf] = useState<File | null>(null)
   const videoInputRef = useRef<HTMLInputElement>(null)
   const pdfInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    try {
+      setContextText(sessionStorage.getItem(CONTEXT_SESSION_KEY) ?? "")
+    } catch { /* ignore */ }
+  }, [])
 
   function handleContextChange(val: string) {
     setContextText(val)
@@ -295,16 +299,31 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null)
   const [progress, setProgress] = useState<ProgressState>({ label: "Uploading video…", pct: 5 })
 
-  const [tokens, setTokens] = useState<TokenUsage>(() => {
-    try { const s = sessionStorage.getItem(TOKEN_STORAGE_KEY); return s ? JSON.parse(s) : { input: 0, output: 0, total: 0 } }
-    catch { return { input: 0, output: 0, total: 0 } }
-  })
-  const [tokenLimit, setTokenLimit] = useState<number>(() => {
-    try { const s = sessionStorage.getItem(TOKEN_LIMIT_KEY); return s ? parseInt(s) : 100000 }
-    catch { return 100000 }
-  })
-  useEffect(() => { sessionStorage.setItem(TOKEN_STORAGE_KEY, JSON.stringify(tokens)) }, [tokens])
-  useEffect(() => { sessionStorage.setItem(TOKEN_LIMIT_KEY, String(tokenLimit)) }, [tokenLimit])
+  const [tokens, setTokens] = useState<TokenUsage>({ input: 0, output: 0, total: 0 })
+  const [tokenLimit, setTokenLimit] = useState(100_000)
+  const [storageReady, setStorageReady] = useState(false)
+
+  useEffect(() => {
+    try {
+      const savedTokens = sessionStorage.getItem(TOKEN_STORAGE_KEY)
+      if (savedTokens) setTokens(JSON.parse(savedTokens))
+      const savedLimit = sessionStorage.getItem(TOKEN_LIMIT_KEY)
+      if (savedLimit) {
+        const n = parseInt(savedLimit, 10)
+        if (!Number.isNaN(n) && n > 0) setTokenLimit(n)
+      }
+    } catch { /* ignore */ }
+    setStorageReady(true)
+  }, [])
+
+  useEffect(() => {
+    if (!storageReady) return
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, JSON.stringify(tokens))
+  }, [tokens, storageReady])
+  useEffect(() => {
+    if (!storageReady) return
+    sessionStorage.setItem(TOKEN_LIMIT_KEY, String(tokenLimit))
+  }, [tokenLimit, storageReady])
   function addTokens(t: TokenUsage) {
     setTokens(prev => ({ input: prev.input + t.input, output: prev.output + t.output, total: prev.total + t.total }))
   }

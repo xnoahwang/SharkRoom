@@ -12,10 +12,13 @@ import {
   Play,
   Users,
   ExternalLink,
+  Info,
 } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "@/components/ui/tooltip"
+import { CRITERIA_SOURCES, ROLE_CRITERIA_SOURCES, type CriteriaSource } from "@/lib/criteria-sources"
 import type {
   AnalyzeResponse,
   RoleGroup,
@@ -311,13 +314,54 @@ function PersonaDetail({
   )
 }
 
+function CriteriaSourceInfo({ personaId, role }: { personaId: string; role: string }) {
+  const source: CriteriaSource | undefined =
+    CRITERIA_SOURCES[personaId] ?? ROLE_CRITERIA_SOURCES[role]
+  if (!source) return null
+
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            className="inline-flex items-center justify-center rounded-full p-1 text-muted-foreground hover:text-primary transition-colors"
+            aria-label="Where these criteria came from"
+          />
+        }
+      >
+        <Info className="size-3.5" />
+      </TooltipTrigger>
+      <TooltipContent>
+        <div className="space-y-2">
+          <p className="text-xs font-semibold text-foreground">{source.framework}</p>
+          {source.note && (
+            <p className="text-[11px] text-muted-foreground italic leading-relaxed">{source.note}</p>
+          )}
+          <ul className="space-y-1 text-[11px] text-foreground/85 leading-relaxed">
+            {source.references.map((r, i) => (
+              <li key={i} className="flex gap-1.5">
+                <span className="text-primary shrink-0">•</span>
+                <span>{r}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 function PersonaCard({ persona }: { persona: PersonaFeedback }) {
   return (
     <div className="flex flex-col lg:flex-row gap-8">
       <div className="flex flex-col sm:flex-row lg:flex-col items-start gap-4 shrink-0 lg:w-56">
         <span className="text-5xl">{persona.emoji}</span>
         <div className="space-y-2">
-          <p className="text-lg font-semibold text-foreground">{persona.name}</p>
+          <div className="flex items-center gap-1.5">
+            <p className="text-lg font-semibold text-foreground">{persona.name}</p>
+            <CriteriaSourceInfo personaId={persona.id} role={persona.role} />
+          </div>
           <ScoreRing score={persona.score} />
           <p className="text-base leading-relaxed text-foreground/90 italic">
             &ldquo;{persona.top_concern}&rdquo;
@@ -539,109 +583,115 @@ export function VerdictResults({
   const selectedGroup = roles.find(g => g.role === selectedRole)
 
   return (
-    <div className="space-y-10">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <p className="text-label text-primary">Session complete</p>
-          <h2 className="font-display text-3xl sm:text-5xl uppercase tracking-wide text-foreground">
-            The verdict is in
-          </h2>
+    <TooltipProvider>
+      <div className="space-y-10">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p className="text-label text-primary">Session complete</p>
+            <h2 className="font-display text-3xl sm:text-5xl uppercase tracking-wide text-foreground">
+              The verdict is in
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onReset}
+            className="flex items-center gap-2 text-sm border border-border hover:border-primary px-4 py-2.5 rounded-md transition-colors shrink-0"
+          >
+            <Upload className="size-4" />
+            New pitch
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={onReset}
-          className="flex items-center gap-2 text-sm border border-border hover:border-primary px-4 py-2.5 rounded-md transition-colors shrink-0"
-        >
-          <Upload className="size-4" />
-          New pitch
-        </button>
-      </div>
 
-      <input
-        ref={reselectRef}
-        type="file"
-        accept="video/mp4,video/webm,video/quicktime"
-        className="hidden"
-        onChange={e => {
-          const f = e.target.files?.[0]
-          if (f) onReselect(f)
-        }}
-      />
+        <input
+          ref={reselectRef}
+          type="file"
+          accept="video/mp4,video/webm,video/quicktime"
+          className="hidden"
+          onChange={e => {
+            const f = e.target.files?.[0]
+            if (f) onReselect(f)
+          }}
+        />
 
-      <VerdictHero
-        consolidated={consolidated}
-        roles={roles}
-        videoUrl={videoUrl}
-        onOpenVideo={() => reselectRef.current?.click()}
-      />
+        <VerdictHero
+          consolidated={consolidated}
+          roles={roles}
+          videoUrl={videoUrl}
+          onOpenVideo={() => reselectRef.current?.click()}
+        />
 
-      <JudgePanel
-        roles={roles}
-        selectedRole={selectedRole}
-        onSelectRole={setSelectedRole}
-      />
+        <JudgePanel
+          roles={roles}
+          selectedRole={selectedRole}
+          onSelectRole={setSelectedRole}
+        />
 
-      {selectedGroup && (
-        <PersonaDetail group={selectedGroup} customerInsights={customerInsights} />
-      )}
-
-      <Tabs defaultValue="verdict">
-        <TabsList className="w-full sm:w-auto bg-card border border-border/60 p-1.5 h-auto inline-flex gap-1">
-          <TabsTrigger value="verdict" className="gap-2 text-sm px-4 py-2.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
-            <MessageSquare className="size-4" />
-            Verdict
-          </TabsTrigger>
-          <TabsTrigger value="factcheck" className="gap-2 text-sm px-4 py-2.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
-            <ScanSearch className="size-4" />
-            Fact check
-          </TabsTrigger>
-          <TabsTrigger value="qa" className="gap-2 text-sm px-4 py-2.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
-            <Target className="size-4" />
-            Q&amp;A
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="verdict" className="mt-6">
-          <VerdictTab consolidated={consolidated} />
-        </TabsContent>
-
-        <TabsContent value="factcheck" className="mt-6">
-          <FactCheckTable data={factCheck} />
-        </TabsContent>
-
-        <TabsContent value="qa" className="mt-6">
-          <QAPanel analysis={analysis} activeRoles={activeRoles}
-            onTokens={onTokens} isOverLimit={isOverLimit} />
-        </TabsContent>
-      </Tabs>
-
-      <section className="border-t border-border/50 pt-6">
-        <button
-          type="button"
-          onClick={() => setTranscriptOpen(o => !o)}
-          className="text-sm font-medium text-foreground/80 hover:text-foreground flex items-center gap-2"
-        >
-          <Clapperboard className="size-4" />
-          {transcriptOpen ? "Hide" : "Show"} full transcript
-          {transcriptOpen ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
-        </button>
-        {transcriptOpen && (
-          <Card className="mt-4 bg-card/80 border-border/60">
-            <CardContent className="pt-5 space-y-4">
-              <div className="flex flex-wrap gap-2">
-                {analysis.end_user_types.map(t => (
-                  <Badge key={t} variant="secondary" className="text-sm">
-                    {t}
-                  </Badge>
-                ))}
-              </div>
-              <p className="text-body italic">
-                &ldquo;{analysis.transcript}&rdquo;
-              </p>
-            </CardContent>
-          </Card>
+        {selectedGroup && (
+          <PersonaDetail
+            key={selectedGroup.role}
+            group={selectedGroup}
+            customerInsights={customerInsights}
+          />
         )}
-      </section>
-    </div>
+
+        <Tabs defaultValue="verdict">
+          <TabsList className="w-full sm:w-auto bg-card border border-border/60 p-1.5 h-auto inline-flex gap-1">
+            <TabsTrigger value="verdict" className="gap-2 text-sm px-4 py-2.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+              <MessageSquare className="size-4" />
+              Verdict
+            </TabsTrigger>
+            <TabsTrigger value="factcheck" className="gap-2 text-sm px-4 py-2.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+              <ScanSearch className="size-4" />
+              Fact check
+            </TabsTrigger>
+            <TabsTrigger value="qa" className="gap-2 text-sm px-4 py-2.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+              <Target className="size-4" />
+              Q&amp;A
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="verdict" className="mt-6">
+            <VerdictTab consolidated={consolidated} />
+          </TabsContent>
+
+          <TabsContent value="factcheck" className="mt-6">
+            <FactCheckTable data={factCheck} />
+          </TabsContent>
+
+          <TabsContent value="qa" className="mt-6">
+            <QAPanel analysis={analysis} activeRoles={activeRoles}
+              onTokens={onTokens} isOverLimit={isOverLimit} />
+          </TabsContent>
+        </Tabs>
+
+        <section className="border-t border-border/50 pt-6">
+          <button
+            type="button"
+            onClick={() => setTranscriptOpen(o => !o)}
+            className="text-sm font-medium text-foreground/80 hover:text-foreground flex items-center gap-2"
+          >
+            <Clapperboard className="size-4" />
+            {transcriptOpen ? "Hide" : "Show"} full transcript
+            {transcriptOpen ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+          </button>
+          {transcriptOpen && (
+            <Card className="mt-4 bg-card/80 border-border/60">
+              <CardContent className="pt-5 space-y-4">
+                <div className="flex flex-wrap gap-2">
+                  {analysis.end_user_types.map(t => (
+                    <Badge key={t} variant="secondary" className="text-sm">
+                      {t}
+                    </Badge>
+                  ))}
+                </div>
+                <p className="text-body italic">
+                  &ldquo;{analysis.transcript}&rdquo;
+                </p>
+              </CardContent>
+            </Card>
+          )}
+        </section>
+      </div>
+    </TooltipProvider>
   )
 }
