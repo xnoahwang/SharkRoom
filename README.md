@@ -6,9 +6,20 @@ Shark Room is the first pitch simulator that fact-checks your claims against liv
 
 Upload your pitch video. Shark Room verifies your numbers with Google Search, then routes the results to five AI judges (each a named persona with a distinct scoring lens) who evaluate your pitch knowing exactly which of your facts held up. Then it puts you through a live Q&A with webcam recording and real-time eye contact tracking.
 
+## Screenshots
+
+| | |
+|---|---|
+| ![Landing page](demo/1.png) | ![Verdict overview](demo/2.png) |
+| **Step 1: Add evaluation context** (optional — paste competition rules or upload PDF) | **The verdict is in** — overall score, one-line verdict, and all 5 judge panels at a glance |
+| ![Mark Cuban scoring](demo/3.png) | ![Fact check](demo/4.png) |
+| **Named persona scoring** — Mark Cuban breaks down each criterion with his characteristic voice | **Fact check** — claims verified against live Google Search sources, disputed claims flagged with citations |
+| ![Q&A recording](demo/5.png) | ![Q&A session history](demo/6.png) |
+| **Live Q&A** — judge asks a pitch-specific question, you record a 30-second video answer | **Session history** — on/off topic verdict, judge feedback, and options to retry or continue |
+
 ---
 
-## The Problem
+
 
 Practicing a pitch is hard. Friends are too nice. Advisors are too expensive. ChatGPT just agrees with you. And nobody checks whether the market size you cited is actually real.
 
