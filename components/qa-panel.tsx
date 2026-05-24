@@ -61,7 +61,7 @@ function RoleSelector({ activeRoles, selectedRole, selectedPersonaId, onSelect }
     activeRoles: JudgeRole[]
     selectedRole: JudgeRole | null
     selectedPersonaId: string | null
-    onSelect: (role: JudgeRole, persona: PersonaDef | null) => void
+    onSelect: (role: JudgeRole, persona: PersonaDef) => void
 }) {
     return (
         <div className="space-y-4">
@@ -69,44 +69,31 @@ function RoleSelector({ activeRoles, selectedRole, selectedPersonaId, onSelect }
             {activeRoles.map(role => {
                 const config = ROLE_CONFIG[role]
                 const personas = ROLE_PERSONAS[role] ?? []
-                const isRoleSelected = selectedRole === role
+                if (personas.length === 0) return null
 
                 return (
-                    <Card key={role} className={`transition-all ${isRoleSelected ? "border-primary ring-1 ring-primary" : "hover:border-primary/50"}`}>
-                        <CardContent className="pt-4 pb-4 space-y-3">
-                            {/* Generic role option */}
-                            <div className="flex items-center gap-2 cursor-pointer" onClick={() => onSelect(role, null)}>
-                                <span className="text-xl">{config.emoji}</span>
-                                <div>
-                                    <p className="font-medium text-sm">{config.label}</p>
-                                    <p className="text-xs text-muted-foreground">Generic — balanced perspective</p>
-                                </div>
-                                {isRoleSelected && selectedPersonaId === null && (
-                                    <Badge className="ml-auto" variant="default">Selected</Badge>
-                                )}
-                            </div>
-
-                            {/* Persona options */}
-                            {personas.length > 0 && (
-                                <div className="flex flex-wrap gap-2 pt-1 border-t border-border">
-                                    <span className="text-xs text-muted-foreground self-center">Or as:</span>
-                                    {personas.map(p => (
-                                        <button
-                                            key={p.id}
-                                            onClick={() => onSelect(role, p)}
-                                            className={`text-xs px-2.5 py-1 rounded-full border transition-all
-                        ${isRoleSelected && selectedPersonaId === p.id
-                                                    ? "bg-primary text-primary-foreground border-primary"
-                                                    : "bg-background border-border hover:border-primary hover:text-primary"
-                                                }`}
-                                        >
-                                            {p.emoji} {p.name}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
+                    <div key={role} className="space-y-2">
+                        <div className="flex items-center gap-2">
+                            <span className="text-base">{config.emoji}</span>
+                            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{config.label}</p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            {personas.map(p => (
+                                <button
+                                    key={p.id}
+                                    onClick={() => onSelect(role, p)}
+                                    className={`flex items-center gap-1.5 text-sm px-3 py-2 rounded-lg border transition-all
+                                        ${selectedPersonaId === p.id
+                                            ? "bg-primary text-primary-foreground border-primary"
+                                            : "bg-background border-border hover:border-primary hover:text-primary"
+                                        }`}
+                                >
+                                    <span>{p.emoji}</span>
+                                    <span>{p.name}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
                 )
             })}
         </div>
@@ -236,7 +223,7 @@ export function QAPanel({ analysis, activeRoles }: {
 
     useEffect(() => { saveSession(session) }, [session])
 
-    function handleSelect(role: JudgeRole, persona: PersonaDef | null) {
+    function handleSelect(role: JudgeRole, persona: PersonaDef) {
         setSelectedRole(role)
         setSelectedPersona(persona)
     }
@@ -251,7 +238,7 @@ export function QAPanel({ analysis, activeRoles }: {
             const res = await fetch("/api/qa/question", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ role: selectedRole, personaId: selectedPersona?.id ?? null, analysis, history: session.turns }),
+                body: JSON.stringify({ role: selectedRole, personaId: selectedPersona?.id ?? null, personaName: displayName, analysis, history: session.turns }),
             })
             const data = await res.json()
             if (!res.ok) throw new Error(data.error)
@@ -270,7 +257,7 @@ export function QAPanel({ analysis, activeRoles }: {
             const formData = new FormData()
             formData.append("video", blob, "answer.webm")
             formData.append("role", selectedRole)
-            formData.append("personaId", selectedPersona?.id ?? "")
+            formData.append("personaName", displayName ?? selectedRole)
             formData.append("question", currentQuestion)
             formData.append("analysis", JSON.stringify(analysis))
             formData.append("history", JSON.stringify(session.turns))
@@ -328,7 +315,7 @@ export function QAPanel({ analysis, activeRoles }: {
                 </Card>
             )}
 
-            {(qaState === "recording" || qaState === "done_turn") && currentQuestion && (
+            {(qaState === "recording") && currentQuestion && (
                 <Card className="border-primary/40 bg-primary/5">
                     <CardHeader className="pb-2">
                         <CardTitle className="text-sm flex items-center gap-2">
@@ -360,19 +347,31 @@ export function QAPanel({ analysis, activeRoles }: {
                 </Card>
             )}
 
-            {qaState === "done_turn" && lastFeedback && (
-                <Card className={`border-l-4 ${lastFeedback.on_topic ? "border-l-green-500" : "border-l-red-500"}`}>
-                    <CardContent className="pt-4 pb-4 space-y-3">
-                        <Badge variant={lastFeedback.on_topic ? "default" : "destructive"}>
-                            {lastFeedback.on_topic ? "✓ On topic" : "✗ Didn't address the question"}
-                        </Badge>
-                        <p className="text-sm leading-relaxed">{lastFeedback.feedback}</p>
-                        <button onClick={() => { setQaState("selecting"); setCurrentQuestion(null); setLastFeedback(null) }}
-                            className="w-full border border-border hover:border-primary text-sm font-medium py-2 rounded-lg transition-colors mt-2">
-                            Ask another question →
-                        </button>
-                    </CardContent>
-                </Card>
+            {qaState === "done_turn" && (
+                <div className="flex flex-col gap-2">
+                    <button
+                        onClick={() => { setQaState("recording") }}
+                        className="w-full border border-border hover:border-primary text-sm font-medium py-2 rounded-lg transition-colors"
+                    >
+                        🔄 Try again — answer the same question
+                    </button>
+                    <button
+                        onClick={() => {
+                            setCurrentQuestion(null)
+                            setLastFeedback(null)
+                            handleAskQuestion()
+                        }}
+                        className="w-full border border-border hover:border-primary text-sm font-medium py-2 rounded-lg transition-colors"
+                    >
+                        ➡️ Next question from {displayName}
+                    </button>
+                    <button
+                        onClick={() => { setQaState("selecting"); setCurrentQuestion(null); setLastFeedback(null) }}
+                        className="w-full border border-border hover:border-primary text-sm font-medium py-2 rounded-lg transition-colors"
+                    >
+                        👥 Choose a different judge
+                    </button>
+                </div>
             )}
 
             {error && (

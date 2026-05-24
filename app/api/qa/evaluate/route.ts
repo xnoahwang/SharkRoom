@@ -5,8 +5,7 @@ import { writeFileSync, unlinkSync } from "fs"
 import { tmpdir } from "os"
 import { join } from "path"
 import { randomUUID } from "crypto"
-import type { JudgeRole, PersonaId, QATurn, VideoAnalysis } from "@/lib/types"
-import { JUDGE_CONFIGS, PERSONAS } from "@/lib/types"
+import type { JudgeRole, QATurn, VideoAnalysis } from "@/lib/types"
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!)
 const fileManager = new GoogleAIFileManager(process.env.GEMINI_API_KEY!)
@@ -23,27 +22,19 @@ async function waitForActive(fileName: string): Promise<void> {
 }
 
 function buildEvaluationPrompt(
-    role: JudgeRole,
-    personaId: PersonaId | null,
+    personaName: string,
     question: string,
     analysis: VideoAnalysis,
     answerSummary: string,
     history: QATurn[]
 ): string {
-    const judgeLabel = JUDGE_CONFIGS[role].label
-    const personaName = personaId ? PERSONAS.find(p => p.id === personaId)?.name : null
-    const identity = personaName ?? `a ${judgeLabel}`
-    const personaVoice = personaId
-        ? `You are ${personaName}. Stay in character — respond in your distinctive voice and style.`
-        : `You are a ${judgeLabel}.`
-
     const historyContext = history.length > 0
         ? `\nPREVIOUS Q&A TURNS:\n${history.map((t, i) =>
             `Turn ${i + 1} [${t.personaName}]: Q: "${t.question}" | On topic: ${t.on_topic} | Feedback: "${t.feedback}"`
         ).join("\n")}`
         : ""
 
-    return `${personaVoice}
+    return `You are ${personaName}. Stay in character — respond in your distinctive voice and style.
 
 You asked this question during a Q&A session:
 "${question}"
@@ -58,14 +49,13 @@ ${historyContext}
 
 Your job:
 1. Determine if the answer actually addressed your question (on_topic: true/false). Be strict — vague or evasive answers are off-topic.
-2. Give feedback in your voice as ${identity}. Reference both the original pitch AND the answer. Be specific. If they didn't answer the question, call it out directly. If they did, push deeper or acknowledge it and raise the next concern.
+2. Give feedback in your voice as ${personaName}. Reference both the original pitch AND the answer. Be specific. If they didn't answer the question, call it out directly. If they did, push deeper or raise the next concern.
 
 Return a JSON object:
 {
   "on_topic": true or false,
-  "feedback": "<your response in character, 2-4 sentences, referencing the specific question and answer>"
+  "feedback": "<your response in character, 2-4 sentences>"
 }
-
 Return only valid JSON, no markdown fences.`
 }
 
@@ -74,16 +64,15 @@ export async function POST(req: NextRequest) {
         const formData = await req.formData()
         const videoFile = formData.get("video") as File | null
         const role = formData.get("role") as JudgeRole
-        const personaId = (formData.get("personaId") as PersonaId | null) || null
+        const personaName = formData.get("personaName") as string
         const question = formData.get("question") as string
         const analysis = JSON.parse(formData.get("analysis") as string) as VideoAnalysis
         const history = JSON.parse(formData.get("history") as string) as QATurn[]
 
-        if (!videoFile || !role || !question || !analysis) {
+        if (!videoFile || !role || !question || !analysis || !personaName) {
             return NextResponse.json({ error: "Missing required fields" }, { status: 400 })
         }
 
-        // Step 1: Upload answer video to Gemini Files API
         const tmpPath = join(tmpdir(), `qa-answer-${randomUUID()}.mp4`)
         writeFileSync(tmpPath, Buffer.from(await videoFile.arrayBuffer()))
 
@@ -102,21 +91,18 @@ export async function POST(req: NextRequest) {
             try { unlinkSync(tmpPath) } catch { /* ignore */ }
         }
 
-        // Step 2: Gemini summarizes the answer video
         const model = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite" })
 
         const summaryResult = await model.generateContent([
-            `Summarize what this person said in their video response. Be concise and factual — 2-4 sentences capturing the key points they made. Do not evaluate, just summarize.`,
+            `Summarize what this person said in their video response. Be concise and factual — 2-4 sentences. Do not evaluate, just summarize.`,
             { fileData: { mimeType: videoFile.type, fileUri } },
         ])
         const answerSummary = summaryResult.response.text().trim()
 
-        // Cleanup
         try { await fileManager.deleteFile(uploadedFileName) } catch { /* ignore */ }
 
-        // Step 3: Persona evaluates the answer
         const evalResult = await model.generateContent(
-            buildEvaluationPrompt(role, personaId, question, analysis, answerSummary, history)
+            buildEvaluationPrompt(personaName, question, analysis, answerSummary, history)
         )
         const evalText = evalResult.response.text().trim()
         const { on_topic, feedback } = JSON.parse(evalText)
