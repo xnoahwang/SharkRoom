@@ -6,8 +6,11 @@ import { join } from "path"
 import { randomUUID } from "crypto"
 import type {
   VideoAnalysis, PersonaFeedback, RoleGroup, ConsolidatedFeedback,
-  PersonaDef, JudgeRole, CriterionScore, FactCheckResult, FactClaim,
+  PersonaDef, JudgeRole, CriterionScore, FactCheckResult, FactClaim, CustomerInsight,
 } from "@/lib/types"
+import { buildCustomerVoiceContext } from "@/lib/llm/customer-voice"
+
+export { researchCustomerVoice } from "@/lib/llm/customer-voice"
 import {
   INVESTOR_PERSONAS, CFO_PERSONAS, CTO_PERSONAS, COACH_PERSONAS,
 } from "@/lib/types"
@@ -56,7 +59,7 @@ function extractJSON(text: string): string {
 // Module-level active tracker — set by API route before calling pipeline functions
 let _activeTracker: TokenTracker | null = null
 export function setActiveTracker(t: TokenTracker | null) { _activeTracker = t }
-function trackUsage(meta: { promptTokenCount?: number; candidatesTokenCount?: number } | undefined) {
+export function trackUsage(meta: { promptTokenCount?: number; candidatesTokenCount?: number } | undefined) {
   _activeTracker?.add(meta)
 }
 
@@ -183,13 +186,14 @@ async function getPersonaFeedback(
   analysis: VideoAnalysis,
   factCheck: FactCheckResult,
   extraContext?: string,
-  pitchContext?: string
+  pitchContext?: string,
+  customerInsight?: CustomerInsight,
 ): Promise<PersonaFeedback> {
   const model = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite" })
 
   let prompt: string
   if (persona.role === "end_user") {
-    prompt = endUserPrompt(analysis, extraContext ?? persona.name)
+    prompt = endUserPrompt(analysis, extraContext ?? persona.name, customerInsight)
   } else {
     const fn = PERSONA_PROMPTS[persona.id]
     if (!fn) throw new Error(`No prompt for persona: ${persona.id}`)
@@ -217,6 +221,7 @@ CRITICAL INSTRUCTIONS:
 - Reflect any weights or priorities mentioned in the override context
 
 ${factCheckContext}
+${persona.role === "end_user" ? buildCustomerVoiceContext(customerInsight) : ""}
 
 Return a JSON object with exactly this structure:
 {
@@ -236,6 +241,15 @@ Return only valid JSON, no markdown fences.`
         /Return a JSON object/,
         `${factCheckContext}\nReturn a JSON object`
       )
+    }
+    if (persona.role === "end_user") {
+      const voiceCtx = buildCustomerVoiceContext(customerInsight)
+      if (voiceCtx) {
+        prompt = prompt.replace(
+          /Return a JSON object/,
+          `${voiceCtx}\nReturn a JSON object`
+        )
+      }
     }
   }
 
@@ -266,8 +280,10 @@ export async function buildRoleGroups(
   analysis: VideoAnalysis,
   factCheck: FactCheckResult,
   onProgress?: (name: string, done: number, total: number) => void,
-  pitchContext?: string
+  pitchContext?: string,
+  customerInsights: CustomerInsight[] = [],
 ): Promise<RoleGroup[]> {
+  const insightBySegment = new Map(customerInsights.map(i => [i.segment, i]))
   const groups: { role: JudgeRole; personas: (PersonaDef | { id: string; name: string; emoji: string; role: JudgeRole })[] }[] = [
     { role: "investor", personas: INVESTOR_PERSONAS },
     { role: "cfo", personas: CFO_PERSONAS },
@@ -296,7 +312,8 @@ export async function buildRoleGroups(
 
   const allFeedback = await Promise.all(
     allPersonas.map(async p => {
-      const result = await getPersonaFeedback(p, analysis, factCheck, undefined, pitchContext)
+      const insight = p.role === "end_user" ? insightBySegment.get(p.name) : undefined
+      const result = await getPersonaFeedback(p, analysis, factCheck, undefined, pitchContext, insight)
       done++
       onProgress?.(p.name, done, total)
       return result

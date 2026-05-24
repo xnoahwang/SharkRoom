@@ -1,6 +1,6 @@
-import type { VideoAnalysis } from "@/lib/types"
+import type { VideoAnalysis, CustomerInsight } from "@/lib/types"
 
-export function endUserPrompt(analysis: VideoAnalysis, userType: string): string {
+export function endUserPrompt(analysis: VideoAnalysis, userType: string, customerInsight?: CustomerInsight): string {
   return `You are a specific type of end user of the product being pitched: ${userType}.
 
 You are NOT an investor or a technical expert. You are the person who would actually use this product day-to-day.

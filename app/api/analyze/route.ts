@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server"
-import { analyzeVideo, buildRoleGroups, consolidateFeedback, factCheckTranscript, TokenTracker, setActiveTracker } from "@/lib/llm/gemini"
+import { analyzeVideo, buildRoleGroups, consolidateFeedback, factCheckTranscript, researchCustomerVoice, TokenTracker, setActiveTracker } from "@/lib/llm/gemini"
 import { GoogleGenerativeAI } from "@google/generative-ai"
 import { isDemoMode, streamDemoAnalysis } from "@/lib/demo-mode"
 
@@ -92,10 +92,18 @@ export async function POST(req: NextRequest) {
                 push({ type: "progress", step: "analyzed", label: "Video analyzed", pct: 30 })
                 pushTokenDelta()
 
-                // Step 2: Fact check
-                push({ type: "progress", step: "fact_checking", label: "Fact-checking claims with Google Search…", pct: 35 })
-                const factCheck = await factCheckTranscript(analysis.transcript)
-                push({ type: "progress", step: "fact_checked", label: `Fact check complete — ${factCheck.claims.length} claims verified`, pct: 50 })
+                // Step 2: Fact check + customer voice research (parallel)
+                push({ type: "progress", step: "fact_checking", label: "Fact-checking claims & researching customers…", pct: 35 })
+                const [factCheck, customerInsights] = await Promise.all([
+                    factCheckTranscript(analysis.transcript),
+                    researchCustomerVoice(analysis),
+                ])
+                push({
+                    type: "progress",
+                    step: "researched",
+                    label: `Research complete — ${factCheck.claims.length} claims verified, ${customerInsights.filter(i => i.research_quality !== "none").length} segments with community signals`,
+                    pct: 50,
+                })
                 pushTokenDelta()
 
                 // Step 3: Judge feedback
@@ -108,7 +116,8 @@ export async function POST(req: NextRequest) {
                         push({ type: "progress", step: "judge_feedback", label: `${name} reviewed…`, pct })
                         pushTokenDelta()
                     },
-                    pitchContext || undefined
+                    pitchContext || undefined,
+                    customerInsights,
                 )
 
                 // Step 4: Consolidate
@@ -116,7 +125,7 @@ export async function POST(req: NextRequest) {
                 const consolidated = await consolidateFeedback(roles)
                 pushTokenDelta()
 
-                push({ type: "done", data: { analysis, roles, consolidated, factCheck, hasContext } })
+                push({ type: "done", data: { analysis, roles, consolidated, factCheck, customerInsights, hasContext } })
             } catch (err) {
                 console.error("[/api/analyze SSE]", err)
                 push({ type: "error", message: err instanceof Error ? err.message : "Analysis failed" })

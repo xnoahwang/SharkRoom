@@ -136,6 +136,7 @@ export interface AnalyzeResponse {
   roles: RoleGroup[]
   consolidated: ConsolidatedFeedback
   factCheck: FactCheckResult
+  customerInsights?: CustomerInsight[]
 }
 
 // ─── Fact check ───────────────────────────────────────────────────────────────
@@ -153,6 +154,27 @@ export interface FactClaim {
 export interface FactCheckResult {
   claims: FactClaim[]
   summary: string         // one sentence overall assessment
+}
+
+// ─── Customer voice research ──────────────────────────────────────────────────
+
+export interface CustomerPainPoint {
+  point: string
+  source?: string
+}
+
+export interface CustomerQuote {
+  text: string
+  source: string
+  source_label?: string
+}
+
+export interface CustomerInsight {
+  segment: string
+  pain_points: CustomerPainPoint[]
+  quotes: CustomerQuote[]
+  summary: string
+  research_quality: "strong" | "limited" | "none"
 }
 
 export interface GazeReport {
