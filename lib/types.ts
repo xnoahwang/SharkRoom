@@ -155,14 +155,23 @@ export interface FactCheckResult {
   summary: string         // one sentence overall assessment
 }
 
+export interface GazeReport {
+  eye_contact_pct: number    // % of frames looking at camera
+  avg_head_tilt_deg: number  // average head tilt in degrees
+  blink_count: number
+  duration_sec: number
+  frames_analyzed: number
+}
+
 export interface QATurn {
   role: JudgeRole
-  personaId: string
+  personaId: string | null
   personaName: string
   question: string
   answer_summary: string
   on_topic: boolean
   feedback: string
+  gaze_report?: GazeReport | null
 }
 
 export interface QASession {

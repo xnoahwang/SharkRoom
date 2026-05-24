@@ -5,7 +5,7 @@ import { writeFileSync, unlinkSync } from "fs"
 import { tmpdir } from "os"
 import { join } from "path"
 import { randomUUID } from "crypto"
-import type { JudgeRole, QATurn, VideoAnalysis } from "@/lib/types"
+import type { JudgeRole, QATurn, VideoAnalysis, GazeReport } from "@/lib/types"
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!)
 const fileManager = new GoogleAIFileManager(process.env.GEMINI_API_KEY!)
@@ -23,15 +23,26 @@ async function waitForActive(fileName: string): Promise<void> {
 
 function buildEvaluationPrompt(
     personaName: string,
+    role: JudgeRole,
     question: string,
     analysis: VideoAnalysis,
     answerSummary: string,
-    history: QATurn[]
+    history: QATurn[],
+    gazeReport?: GazeReport | null
 ): string {
     const historyContext = history.length > 0
         ? `\nPREVIOUS Q&A TURNS:\n${history.map((t, i) =>
             `Turn ${i + 1} [${t.personaName}]: Q: "${t.question}" | On topic: ${t.on_topic} | Feedback: "${t.feedback}"`
         ).join("\n")}`
+        : ""
+
+    const gazeSection = (role === "coach" && gazeReport)
+        ? `\nGAZE TRACKING DATA (measured during their answer):
+- Eye contact with camera: ${gazeReport.eye_contact_pct}% of the time
+- Average head tilt: ${gazeReport.avg_head_tilt_deg}°
+- Blinks: ${gazeReport.blink_count} in ${gazeReport.duration_sec} seconds
+
+As a presentation coach, reference these specific numbers in your feedback. If eye contact is below 60%, call it out. If head tilt is high, mention it.\n`
         : ""
 
     return `You are ${personaName}. Stay in character — respond in your distinctive voice and style.
@@ -41,7 +52,7 @@ You asked this question during a Q&A session:
 
 Here is a summary of what the pitcher said in their answer video:
 ${answerSummary}
-
+${gazeSection}
 ORIGINAL PITCH CONTEXT:
 Transcript: ${analysis.transcript}
 Overall: ${analysis.overall_summary}
@@ -68,6 +79,8 @@ export async function POST(req: NextRequest) {
         const question = formData.get("question") as string
         const analysis = JSON.parse(formData.get("analysis") as string) as VideoAnalysis
         const history = JSON.parse(formData.get("history") as string) as QATurn[]
+        const gazeRaw = formData.get("gazeReport") as string | null
+        const gazeReport: GazeReport | null = gazeRaw ? JSON.parse(gazeRaw) : null
 
         if (!videoFile || !role || !question || !analysis || !personaName) {
             return NextResponse.json({ error: "Missing required fields" }, { status: 400 })
@@ -102,10 +115,10 @@ export async function POST(req: NextRequest) {
         try { await fileManager.deleteFile(uploadedFileName) } catch { /* ignore */ }
 
         const evalResult = await model.generateContent(
-            buildEvaluationPrompt(personaName, question, analysis, answerSummary, history)
+            buildEvaluationPrompt(personaName, role, question, analysis, answerSummary, history, gazeReport)
         )
         const evalText = evalResult.response.text().trim()
-        const { on_topic, feedback } = JSON.parse(evalText)
+        const { on_topic, feedback } = JSON.parse(evalText.trim().replace(/^```(?:json)?\\s*/,"").replace(/\\s*```$/,""))
 
         return NextResponse.json({ answer_summary: answerSummary, on_topic, feedback })
     } catch (err) {

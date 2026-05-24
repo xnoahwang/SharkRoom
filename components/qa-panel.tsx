@@ -4,8 +4,9 @@ import { useState, useRef, useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
-import type { VideoAnalysis, JudgeRole, QATurn, QASession, PersonaDef } from "@/lib/types"
+import type { VideoAnalysis, JudgeRole, QATurn, QASession, PersonaDef, GazeReport } from "@/lib/types"
 import { ROLE_CONFIG, ROLE_PERSONAS, QA_SESSION_KEY } from "@/lib/types"
+import { loadFaceLandmarker, GazeTracker } from "@/lib/gaze-tracker"
 
 type QAState = "selecting" | "asking" | "recording" | "evaluating" | "done_turn"
 
@@ -70,7 +71,6 @@ function RoleSelector({ activeRoles, selectedRole, selectedPersonaId, onSelect }
                 const config = ROLE_CONFIG[role]
                 const personas = ROLE_PERSONAS[role] ?? []
                 if (personas.length === 0) return null
-
                 return (
                     <div key={role} className="space-y-2">
                         <div className="flex items-center gap-2">
@@ -83,7 +83,7 @@ function RoleSelector({ activeRoles, selectedRole, selectedPersonaId, onSelect }
                                     key={p.id}
                                     onClick={() => onSelect(role, p)}
                                     className={`flex items-center gap-1.5 text-sm px-3 py-2 rounded-lg border transition-all
-                                        ${selectedPersonaId === p.id
+                    ${selectedPersonaId === p.id
                                             ? "bg-primary text-primary-foreground border-primary"
                                             : "bg-background border-border hover:border-primary hover:text-primary"
                                         }`}
@@ -102,24 +102,53 @@ function RoleSelector({ activeRoles, selectedRole, selectedPersonaId, onSelect }
 
 // ─── Video recorder ───────────────────────────────────────────────────────────
 
-function VideoRecorder({ onRecorded }: { onRecorded: (blob: Blob) => void }) {
+function VideoRecorder({ onRecorded, enableGaze }: {
+    onRecorded: (blob: Blob, gazeReport: GazeReport | null) => void
+    enableGaze?: boolean
+}) {
     const videoRef = useRef<HTMLVideoElement>(null)
     const mediaRef = useRef<MediaRecorder | null>(null)
     const chunksRef = useRef<Blob[]>([])
     const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+    const gazeTrackerRef = useRef<GazeTracker | null>(null)
+    const gazeFrameRef = useRef<ReturnType<typeof setInterval> | null>(null)
+    const gazeReportRef = useRef<GazeReport | null>(null)
     const [recording, setRecording] = useState(false)
     const [countdown, setCountdown] = useState(30)
     const [preview, setPreview] = useState<string | null>(null)
     const [recorded, setRecorded] = useState<Blob | null>(null)
+    const [gazeReady, setGazeReady] = useState(false)
+    const [eyeContactPct, setEyeContactPct] = useState<number | null>(null)
+
+    useEffect(() => {
+        if (!enableGaze) return
+        loadFaceLandmarker().then(() => setGazeReady(true)).catch(() => setGazeReady(false))
+    }, [enableGaze])
 
     async function startRecording() {
         const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
         if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.play() }
         chunksRef.current = []
+        gazeReportRef.current = null
+
+        if (enableGaze && gazeReady) {
+            const lm = await loadFaceLandmarker()
+            const tracker = new GazeTracker(lm)
+            gazeTrackerRef.current = tracker
+            gazeFrameRef.current = setInterval(() => {
+                if (videoRef.current) {
+                    tracker.processFrame(videoRef.current)
+                    setEyeContactPct(tracker.getReport().eye_contact_pct)
+                }
+            }, 100)
+        }
+
         const mr = new MediaRecorder(stream)
         mr.ondataavailable = e => { if (e.data.size > 0) chunksRef.current.push(e.data) }
         mr.onstop = () => {
             stream.getTracks().forEach(t => t.stop())
+            if (gazeFrameRef.current) clearInterval(gazeFrameRef.current)
+            if (gazeTrackerRef.current) gazeReportRef.current = gazeTrackerRef.current.getReport()
             const blob = new Blob(chunksRef.current, { type: "video/webm" })
             setPreview(URL.createObjectURL(blob))
             setRecorded(blob)
@@ -142,7 +171,7 @@ function VideoRecorder({ onRecorded }: { onRecorded: (blob: Blob) => void }) {
 
     function retake() {
         if (preview) URL.revokeObjectURL(preview)
-        setPreview(null); setRecorded(null)
+        setPreview(null); setRecorded(null); setEyeContactPct(null); gazeReportRef.current = null
     }
 
     return (
@@ -153,9 +182,17 @@ function VideoRecorder({ onRecorded }: { onRecorded: (blob: Blob) => void }) {
                     : <video ref={videoRef} muted className="w-full block" />
                 }
                 {recording && (
-                    <div className="absolute top-3 right-3 bg-red-600 text-white text-xs px-2 py-1 rounded-full font-mono">
-                        ● {countdown}s
+                    <div className="absolute top-3 right-3 flex gap-2">
+                        <div className="bg-red-600 text-white text-xs px-2 py-1 rounded-full font-mono">● {countdown}s</div>
+                        {enableGaze && eyeContactPct !== null && (
+                            <div className={`text-white text-xs px-2 py-1 rounded-full font-mono ${eyeContactPct >= 60 ? "bg-green-600" : "bg-yellow-600"}`}>
+                                👁 {eyeContactPct}%
+                            </div>
+                        )}
                     </div>
+                )}
+                {enableGaze && !gazeReady && !recording && !preview && (
+                    <div className="absolute bottom-2 left-2 text-xs text-white/60 bg-black/40 px-2 py-1 rounded">Loading gaze tracker…</div>
                 )}
             </div>
             <div className="flex gap-2">
@@ -172,10 +209,18 @@ function VideoRecorder({ onRecorded }: { onRecorded: (blob: Blob) => void }) {
                 {preview && (
                     <>
                         <button onClick={retake} className="flex-1 border border-border hover:border-primary text-sm font-medium py-2 rounded-lg transition-colors">↩ Retake</button>
-                        <button onClick={() => recorded && onRecorded(recorded)} className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium py-2 rounded-lg transition-colors">Submit Answer →</button>
+                        <button onClick={() => recorded && onRecorded(recorded, gazeReportRef.current)} className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium py-2 rounded-lg transition-colors">Submit Answer →</button>
                     </>
                 )}
             </div>
+            {enableGaze && preview && gazeReportRef.current && (
+                <div className="text-xs text-muted-foreground flex gap-4 px-1 flex-wrap">
+                    <span>👁 Eye contact: <strong className={gazeReportRef.current.eye_contact_pct >= 60 ? "text-green-600" : "text-yellow-600"}>{gazeReportRef.current.eye_contact_pct}%</strong></span>
+                    <span>😑 Blinks: <strong>{gazeReportRef.current.blink_count}</strong></span>
+                    <span>↗ Head tilt: <strong>{gazeReportRef.current.avg_head_tilt_deg}°</strong></span>
+                    <span>⏱ Duration: <strong>{gazeReportRef.current.duration_sec}s</strong></span>
+                </div>
+            )}
         </div>
     )
 }
@@ -190,11 +235,16 @@ function TurnHistory({ turns }: { turns: QATurn[] }) {
             {turns.map((t, i) => (
                 <Card key={i} className={`border-l-4 ${t.on_topic ? "border-l-green-500" : "border-l-red-500"}`}>
                     <CardContent className="pt-4 pb-4 space-y-2">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-xs font-semibold text-muted-foreground">Q{i + 1} · {t.personaName}</span>
                             <Badge variant={t.on_topic ? "default" : "destructive"} className="text-xs">
                                 {t.on_topic ? "✓ On topic" : "✗ Off topic"}
                             </Badge>
+                            {t.gaze_report && (
+                                <span className="text-xs text-muted-foreground">
+                                    👁 {t.gaze_report.eye_contact_pct}% eye contact
+                                </span>
+                            )}
                         </div>
                         <p className="text-sm font-medium">&ldquo;{t.question}&rdquo;</p>
                         <Separator />
@@ -230,6 +280,7 @@ export function QAPanel({ analysis, activeRoles }: {
 
     const displayName = selectedPersona?.name ?? (selectedRole ? ROLE_CONFIG[selectedRole].label : null)
     const displayEmoji = selectedPersona?.emoji ?? (selectedRole ? ROLE_CONFIG[selectedRole].emoji : null)
+    const isCoach = selectedRole === "coach"
 
     async function handleAskQuestion() {
         if (!selectedRole) return
@@ -250,7 +301,7 @@ export function QAPanel({ analysis, activeRoles }: {
         }
     }
 
-    async function handleAnswerSubmit(blob: Blob) {
+    async function handleAnswerSubmit(blob: Blob, gazeReport: GazeReport | null) {
         if (!selectedRole || !currentQuestion) return
         setError(null); setQaState("evaluating")
         try {
@@ -261,6 +312,7 @@ export function QAPanel({ analysis, activeRoles }: {
             formData.append("question", currentQuestion)
             formData.append("analysis", JSON.stringify(analysis))
             formData.append("history", JSON.stringify(session.turns))
+            if (gazeReport) formData.append("gazeReport", JSON.stringify(gazeReport))
 
             const res = await fetch("/api/qa/evaluate", { method: "POST", body: formData })
             const data = await res.json()
@@ -274,9 +326,9 @@ export function QAPanel({ analysis, activeRoles }: {
                 answer_summary: data.answer_summary,
                 on_topic: data.on_topic,
                 feedback: data.feedback,
+                gaze_report: gazeReport,
             }
-            const updated = { turns: [...session.turns, newTurn] }
-            setSession(updated)
+            setSession({ turns: [...session.turns, newTurn] })
             setLastFeedback({ on_topic: data.on_topic, feedback: data.feedback })
             setQaState("done_turn")
         } catch (err) {
@@ -315,11 +367,12 @@ export function QAPanel({ analysis, activeRoles }: {
                 </Card>
             )}
 
-            {(qaState === "recording") && currentQuestion && (
+            {qaState === "recording" && currentQuestion && (
                 <Card className="border-primary/40 bg-primary/5">
                     <CardHeader className="pb-2">
                         <CardTitle className="text-sm flex items-center gap-2">
                             <span>{displayEmoji}</span>{displayName} asks:
+                            {isCoach && <span className="text-xs text-muted-foreground ml-auto">👁 Gaze tracking active</span>}
                         </CardTitle>
                     </CardHeader>
                     <CardContent>
@@ -331,7 +384,7 @@ export function QAPanel({ analysis, activeRoles }: {
             {qaState === "recording" && (
                 <div className="space-y-3">
                     <p className="text-sm text-muted-foreground">Record your answer (max 30 seconds):</p>
-                    <VideoRecorder onRecorded={handleAnswerSubmit} />
+                    <VideoRecorder onRecorded={handleAnswerSubmit} enableGaze={isCoach} />
                 </div>
             )}
 
@@ -349,26 +402,16 @@ export function QAPanel({ analysis, activeRoles }: {
 
             {qaState === "done_turn" && (
                 <div className="flex flex-col gap-2">
-                    <button
-                        onClick={() => { setQaState("recording") }}
-                        className="w-full border border-border hover:border-primary text-sm font-medium py-2 rounded-lg transition-colors"
-                    >
+                    <button onClick={() => setQaState("recording")}
+                        className="w-full border border-border hover:border-primary text-sm font-medium py-2 rounded-lg transition-colors">
                         🔄 Try again — answer the same question
                     </button>
-                    <button
-                        onClick={() => {
-                            setCurrentQuestion(null)
-                            setLastFeedback(null)
-                            handleAskQuestion()
-                        }}
-                        className="w-full border border-border hover:border-primary text-sm font-medium py-2 rounded-lg transition-colors"
-                    >
+                    <button onClick={() => { setCurrentQuestion(null); setLastFeedback(null); handleAskQuestion() }}
+                        className="w-full border border-border hover:border-primary text-sm font-medium py-2 rounded-lg transition-colors">
                         ➡️ Next question from {displayName}
                     </button>
-                    <button
-                        onClick={() => { setQaState("selecting"); setCurrentQuestion(null); setLastFeedback(null) }}
-                        className="w-full border border-border hover:border-primary text-sm font-medium py-2 rounded-lg transition-colors"
-                    >
+                    <button onClick={() => { setQaState("selecting"); setCurrentQuestion(null); setLastFeedback(null) }}
+                        className="w-full border border-border hover:border-primary text-sm font-medium py-2 rounded-lg transition-colors">
                         👥 Choose a different judge
                     </button>
                 </div>

@@ -14,6 +14,42 @@ function buildQuestionPrompt(
         ? `\nYou have already asked these questions — do NOT repeat or ask anything similar:\n${history.map((t, i) => `${i + 1}. [${t.personaName}] "${t.question}"`).join("\n")}`
         : ""
 
+    // Coach: delivery only, never content or strategy
+    if (role === "coach") {
+        return `You are ${personaName}, a professional presentation and communication coach.
+
+Your ONLY job is to ask about HOW the pitcher delivered their pitch — not WHAT they said.
+
+You focus exclusively on:
+- Vocal delivery: pace, pauses, tone variation, energy, emphasis on specific words or phrases
+- Body language: eye contact, gestures, posture, physical presence
+- Structure and flow: opening hook, transitions, closing line
+- Confidence signals: hesitations, filler words, trailing off, voice cracking
+- Specific moments: reference a specific line or sentence from the transcript
+
+You are FORBIDDEN from asking about:
+- Business model, market size, financials, or investment strategy
+- Product features, technology, or manufacturing
+- Marketing, sales, customer acquisition, or competitive landscape
+- Anything about the substance or content of what was said
+
+${askedBefore}
+
+TRANSCRIPT (reference specific lines or moments):
+${analysis.transcript}
+
+DELIVERY ANALYSIS:
+${JSON.stringify(analysis.delivery, null, 2)}
+
+BODY LANGUAGE:
+${JSON.stringify(analysis.body_language, null, 2)}
+
+Ask ONE sharp, specific question about a delivery moment or pattern you observed. Reference the actual transcript. Make it something the pitcher can demonstrate by re-delivering a specific line or section differently.
+
+Return ONLY the question text. No preamble, no explanation, no quotation marks.`
+    }
+
+    // All other roles: content and substance
     return `You are ${personaName}. Stay in character — ask in your distinctive voice and style.
 
 You are in a live Q&A session with the pitcher. Ask ONE sharp, specific question based on something in their pitch that was unclear, missing, or unconvincing from your perspective.

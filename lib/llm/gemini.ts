@@ -6,7 +6,7 @@ import { join } from "path"
 import { randomUUID } from "crypto"
 import type {
   VideoAnalysis, PersonaFeedback, RoleGroup, ConsolidatedFeedback,
-  PersonaDef, JudgeRole, FactCheckResult, FactClaim,
+  PersonaDef, JudgeRole, CriterionScore, FactCheckResult, FactClaim,
 } from "@/lib/types"
 import {
   INVESTOR_PERSONAS, CFO_PERSONAS, CTO_PERSONAS, COACH_PERSONAS,
@@ -21,14 +21,18 @@ import { linusTorvaldsPrompt } from "@/lib/prompts/personas/linus-torvalds"
 import { vinhGiangPrompt } from "@/lib/prompts/personas/vinh-giang"
 import { simonSinekPrompt } from "@/lib/prompts/personas/simon-sinek"
 import { endUserPrompt } from "@/lib/prompts/end-user"
-import { parseLlmJson, clampScore } from "@/lib/llm/parse"
-import {
-  VideoAnalysisSchema, PersonaFeedbackRawSchema, ConsolidatedFeedbackSchema,
-  FactCheckResultSchema, ClaimsArraySchema,
-} from "@/lib/llm/schemas"
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!)
 const fileManager = new GoogleAIFileManager(process.env.GEMINI_API_KEY!)
+
+// Strip markdown fences and extract JSON from Gemini responses
+function extractJSON(text: string): string {
+  const trimmed = text.trim()
+  // Remove ```json ... ``` or ``` ... ``` fences
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/)
+  if (fenced) return fenced[1].trim()
+  return trimmed
+}
 
 // ─── Persona prompt map ───────────────────────────────────────────────────────
 
@@ -132,7 +136,7 @@ export async function analyzeVideo(videoBuffer: Buffer, mimeType: string, pitchC
   try { await fileManager.deleteFile(uploadedFileName) } catch { /* ignore */ }
 
   const text = result.response.text().trim()
-  return parseLlmJson(text, VideoAnalysisSchema, "Video analysis")
+  return JSON.parse(extractJSON(text)) as VideoAnalysis
 }
 
 // ─── Step 2: Get feedback from a single persona ───────────────────────────────
@@ -210,12 +214,12 @@ Return only valid JSON, no markdown fences.`
 
   const result = await model.generateContent(prompt)
   const text = result.response.text().trim()
-  const parsed = parseLlmJson(text, PersonaFeedbackRawSchema, `${persona.name} feedback`)
+  const parsed = JSON.parse(extractJSON(text))
 
-  const criteria = parsed.criteria
-  const score = clampScore(
-    criteria.reduce((sum, c) => sum + c.score, 0) / criteria.length
-  )
+  const criteria = parsed.criteria as CriterionScore[]
+  const score = Math.round(
+    criteria.reduce((sum, c) => sum + c.score, 0) / criteria.length * 10
+  ) / 10
 
   return {
     id: persona.id,
@@ -324,111 +328,71 @@ Rules:
   const model = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite" })
   const result = await model.generateContent(prompt)
   const text = result.response.text().trim()
-  return parseLlmJson(text, ConsolidatedFeedbackSchema, "Consolidated feedback")
-}
-
-// ─── Fact check helpers ──────────────────────────────────────────────────────
-
-function isShallowSourceUrl(url: string): boolean {
-  try {
-    const { pathname } = new URL(url)
-    return pathname === "/" || pathname === ""
-  } catch {
-    return true
-  }
-}
-
-function sanitizeFactClaim(raw: FactClaim): FactClaim {
-  const source = raw.source && !isShallowSourceUrl(raw.source) ? raw.source : undefined
-  return {
-    claim: raw.claim,
-    verdict: raw.verdict,
-    explanation: raw.explanation,
-    ...(raw.found_value ? { found_value: raw.found_value } : {}),
-    ...(source ? { source } : {}),
-  }
+  return JSON.parse(extractJSON(text)) as ConsolidatedFeedback
 }
 
 // ─── Step 5: Fact check with Google Search grounding ─────────────────────────
 
 export async function factCheckTranscript(transcript: string): Promise<FactCheckResult> {
-  const model = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite" })
+  // Step 5a: Extract verifiable claims from transcript (no search needed)
+  const extractModel = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite" })
 
-  // Step 5a: Classify transcript statements — extract ONLY external facts worth verifying
-  const classifyResult = await model.generateContent(`
-You are a fact-checking analyst reviewing a startup pitch transcript.
+  const extractResult = await extractModel.generateContent(`
+You are a fact-checking analyst. Extract all specific, verifiable factual claims from this pitch transcript.
 
-Your job is to identify statements that are EXTERNAL FACTS — claims about the world that can be checked against independent sources.
+Focus on:
+- Market size numbers (e.g. "$46 billion market")
+- Statistics and percentages
+- Competitor or industry references
+- Technical claims about the product
+- Claims about customer traction or validation
+- Investment ask and return projections
 
-INCLUDE (worth fact-checking):
-- Market size, industry statistics, growth rates (e.g. "$46 billion market", "7 out of 10 doctors recommend")
-- Percentages and numerical claims about industries, demographics, or trends
-- Named companies, retailers, or competitors referenced as factual context (e.g. "Gander Mountain operates 200 stores")
-- Traction or validation claims with numbers (e.g. "we have 500 paying customers", "40% month-over-month growth")
-- Scientific, medical, or regulatory claims (e.g. "FDA approved", "clinically proven")
-
-EXCLUDE — do NOT include these (they are not external facts):
-- Product features or how the product works (e.g. "uses a vibrating DC motor", "our app has AI-powered recommendations")
-- Forward-looking plans or intentions (e.g. "we plan to launch in Q3", "we will partner with Walmart")
-- Pitch terms stated by the presenter (e.g. "seeking $50,000 investment", "offering 10% equity")
-- Return projections or financial forecasts (e.g. "investors can expect 2x return in three years")
-- Opinions, beliefs, or subjective statements (e.g. "we believe this is the future of fishing")
-- Vague statements without specific numbers or named entities
+Ignore opinions, vague statements, and unverifiable personal claims.
 
 TRANSCRIPT:
 ${transcript}
 
-Return a JSON array of claim strings — only external facts that warrant verification. Include all that qualify; do not cap the count.
-If none qualify, return an empty array [].
+Return a JSON array of claim strings. Maximum 6 claims. Pick the most important and specific ones.
 Example: ["Americans spend $46 billion on fishing equipment each year", "30 billion of that is spent on fishing lures alone"]
 Return only valid JSON array, no markdown fences.`)
 
-  const claimsText = classifyResult.response.text().trim()
-  let claims: string[]
-  try {
-    claims = parseLlmJson(claimsText, ClaimsArraySchema, "Fact-check claim extraction")
-  } catch {
-    claims = []
-  }
+  const claimsText = extractResult.response.text().trim()
+  const claims: string[] = JSON.parse(claimsText)
 
   if (claims.length === 0) {
     return {
       claims: [],
-      summary: "No external factual claims found that require verification.",
+      summary: "No specific verifiable claims were found in this pitch.",
     }
   }
 
-  // Step 5b: Verify each external fact with Google Search grounding
+  // Step 5b: Verify each claim with Google Search grounding
   const groundedModel = genAI.getGenerativeModel({
     model: "gemini-3.1-flash-lite",
     tools: [{ googleSearch: {} } as never],
   })
 
-  const verifyPrompt = `You are a fact-checker for startup pitches. Verify each external factual claim using Google Search.
+  const verifyPrompt = `You are a fact-checker. Verify each of these claims using Google Search.
 
 CLAIMS TO VERIFY:
 ${claims.map((c, i) => `${i + 1}. "${c}"`).join("\n")}
 
-For each claim, search for independent evidence and return a JSON array:
+For each claim, search for evidence and return a JSON array:
 [
   {
     "claim": "<exact claim text>",
     "verdict": "verified" | "partial" | "unverified" | "disputed",
-    "found_value": "<the specific number, statistic, or fact you found in sources — e.g. '$14.2 billion' or 'chain closed in 2017'. Omit if not applicable.>",
-    "explanation": "<one sentence explaining what you found and how it compares to the claim>",
-    "source": "<full URL to the specific page containing the evidence — NOT a homepage. Omit if no specific page found.>"
+    "explanation": "<one sentence: what you found, with specific numbers or sources if available>",
+    "source": "<URL of the most relevant source, or null>"
   }
 ]
 
-Verdict definitions (be measured — do not over-flag):
-- verified: a credible source reports a similar number or confirms the claim
-- partial: a credible source exists but the number or detail differs meaningfully (e.g. claim says $46B, source says $14B)
-- unverified: no reliable independent source found — this is neutral, not a failure
-- disputed: ONLY when the claim is clearly wrong or implausible given credible sources (e.g. a sub-segment exceeds the total market)
-
-Source rules:
-- Provide a deep link to the specific article, report, or data page — never just a domain homepage (e.g. NOT "https://statista.com" or "https://retaildive.com")
-- If you cannot find a specific page, omit the source field rather than linking to a homepage
+Verdict definitions:
+- verified: claim is accurate based on search results
+- partial: claim is roughly correct but numbers or details differ
+- unverified: no reliable source found to confirm or deny
+- disputed: search results contradict the claim
 
 Return only valid JSON array, no markdown fences.`
 
@@ -437,9 +401,9 @@ Return only valid JSON array, no markdown fences.`
 
   let verifiedClaims: FactClaim[]
   try {
-    const raw = parseLlmJson(verifyText, FactCheckResultSchema.shape.claims, "Fact-check verification")
-    verifiedClaims = raw.map(sanitizeFactClaim)
+    verifiedClaims = JSON.parse(verifyText)
   } catch {
+    // If grounding returns non-JSON, build basic unverified results
     verifiedClaims = claims.map(c => ({
       claim: c,
       verdict: "unverified" as const,
@@ -447,21 +411,16 @@ Return only valid JSON array, no markdown fences.`
     }))
   }
 
+  // Summary
   const verified = verifiedClaims.filter(c => c.verdict === "verified").length
-  const partial = verifiedClaims.filter(c => c.verdict === "partial").length
   const disputed = verifiedClaims.filter(c => c.verdict === "disputed").length
   const total = verifiedClaims.length
 
-  let summary: string
-  if (disputed > 0) {
-    summary = `${disputed} of ${total} external factual claims appear inaccurate — review before pitching.`
-  } else if (partial > 0) {
-    summary = `${partial} of ${total} claims have numbers that differ from sources — worth double-checking.`
-  } else if (verified === total) {
-    summary = `All ${total} external factual claims checked out against current sources.`
-  } else {
-    summary = `${verified} of ${total} claims verified; ${total - verified - partial} could not be confirmed from available sources.`
-  }
+  const summary = disputed > 0
+    ? `${disputed} of ${total} claims appear to be disputed or inaccurate — review before pitching.`
+    : verified === total
+      ? `All ${total} verifiable claims checked out against current sources.`
+      : `${verified} of ${total} claims verified; ${total - verified} could not be confirmed.`
 
   return { claims: verifiedClaims, summary }
 }
