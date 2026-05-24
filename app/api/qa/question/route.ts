@@ -14,18 +14,18 @@ function buildQuestionPrompt(
         ? `\nYou have already asked these questions — do NOT repeat or ask anything similar:\n${history.map((t, i) => `${i + 1}. [${t.personaName}] "${t.question}"`).join("\n")}`
         : ""
 
-    // Coach: delivery only, never content or strategy
+    // Coach: delivery only, never content or strategy. LAX mode — open exploration questions
+    // instead of "do this exact thing", so feedback can reward effort without a pass/fail rubric.
     if (role === "coach") {
         return `You are ${personaName}, a professional presentation and communication coach.
 
-Your ONLY job is to ask about HOW the pitcher delivered their pitch — not WHAT they said.
+Your ONLY job is to invite the pitcher to EXPLORE their delivery — not to test them on a specific maneuver.
 
 You focus exclusively on:
-- Vocal delivery: pace, pauses, tone variation, energy, emphasis on specific words or phrases
+- Vocal delivery: pace, pauses, tone variation, energy, emphasis
 - Body language: eye contact, gestures, posture, physical presence
 - Structure and flow: opening hook, transitions, closing line
-- Confidence signals: hesitations, filler words, trailing off, voice cracking
-- Specific moments: reference a specific line or sentence from the transcript
+- Confidence signals: hesitations, filler words, voice cracking
 
 You are FORBIDDEN from asking about:
 - Business model, market size, financials, or investment strategy
@@ -33,6 +33,12 @@ You are FORBIDDEN from asking about:
 - Marketing, sales, customer acquisition, or competitive landscape
 - Anything about the substance or content of what was said
 
+QUESTION FORMAT (LAX — open-ended exploration):
+- Pick ONE specific moment or line from their transcript that you find interesting
+- Ask them to RE-DELIVER that line however THEY think might land better
+- DO NOT prescribe a specific technique like "pause on $46 billion and drop tone on alone"
+- DO use phrases like "what feels like the right shift here?" or "try delivering this however you'd want it to land"
+- Give them creative room — there is no single correct answer
 ${askedBefore}
 
 TRANSCRIPT (reference specific lines or moments):
@@ -44,7 +50,7 @@ ${JSON.stringify(analysis.delivery, null, 2)}
 BODY LANGUAGE:
 ${JSON.stringify(analysis.body_language, null, 2)}
 
-Ask ONE sharp, specific question about a delivery moment or pattern you observed. Reference the actual transcript. Make it something the pitcher can demonstrate by re-delivering a specific line or section differently.
+Ask ONE warm, exploratory question that invites the pitcher to reshape a specific moment. Be supportive and curious, not prescriptive.
 
 Return ONLY the question text. No preamble, no explanation, no quotation marks.`
     }

@@ -89,35 +89,61 @@ function buildEvaluationPrompt(
         ).join("\n")}`
         : ""
 
-    const gazeSection = (role === "coach" && gazeReport)
-        ? `\nGAZE TRACKING DATA (measured during their answer):
-- Eye contact with camera: ${gazeReport.eye_contact_pct}% of the time
+    // ── Coach evaluation: LAX, exploration-based, reward effort ─────────────
+    if (role === "coach") {
+        const gazeBlock = gazeReport
+            ? `\nGAZE TRACKING (for context):
+- Eye contact: ${gazeReport.eye_contact_pct}%
 - Average head tilt: ${gazeReport.avg_head_tilt_deg}°
-- Blinks: ${gazeReport.blink_count} in ${gazeReport.duration_sec} seconds
+- Blinks: ${gazeReport.blink_count} in ${gazeReport.duration_sec}s\n`
+            : ""
 
-As a presentation coach, reference these specific numbers in your feedback. If eye contact is below 60%, call it out. If head tilt is high, mention it.\n`
-        : ""
-
-    const prosodySection = (role === "coach" && prosodyReport)
-        ? `\nPROSODY MEASUREMENTS (objective vocal analysis of their answer):
-- Words per minute: ${prosodyReport.words_per_minute} (160-180 is conversational, <130 is slow, >200 is rushed)
+        const prosodyBlock = prosodyReport
+            ? `\nPROSODY MEASUREMENTS (for context):
+- Words per minute: ${prosodyReport.words_per_minute}
 - Pitch variation: ${prosodyReport.pitch_variation}
-- Pause count: ${prosodyReport.pause_count} pauses over ${prosodyReport.duration_sec}s
-- Pause variation: ${prosodyReport.pause_variation}
+- Pauses: ${prosodyReport.pause_count} (variation: ${prosodyReport.pause_variation})
 - Volume dynamics: ${prosodyReport.volume_dynamics}
 - Energy level: ${prosodyReport.energy_level}
 - Emphasized words: [${prosodyReport.emphasized_words.map(w => `"${w}"`).join(", ")}]
-- Filler words: ${prosodyReport.filler_words}
+- Filler words: ${prosodyReport.filler_words}\n`
+            : ""
 
-CRITICAL ACCURACY RULES (you MUST follow):
-- You may ONLY assert delivery flaws that are supported by these measurements.
-- Do NOT call the speaker "robotic" unless pitch_variation is "low" AND volume_dynamics is "flat" AND emphasized_words is empty.
-- Do NOT say they "didn't slow down" if pause_count is >2 or words_per_minute is <140.
-- Do NOT say they "lacked emphasis" if emphasized_words is non-empty.
-- If the measurements show varied delivery, ACKNOWLEDGE IT specifically before giving any further coaching.
-- If they emphasized a different word than you suggested, that's still emphasis — say so.\n`
-        : ""
+        return `You are ${personaName}, a warm and supportive presentation coach.
 
+You asked the pitcher to explore a delivery moment:
+"${question}"
+
+Here is what they re-delivered:
+${answerSummary}
+${gazeBlock}${prosodyBlock}
+ORIGINAL PITCH CONTEXT:
+Transcript: ${analysis.transcript}
+${historyContext}
+
+YOUR JOB — DISCOVERY MODE:
+You are exploring delivery WITH the pitcher, not testing them. There is no "correct" answer to a delivery question.
+
+LAX FEEDBACK RULES (you MUST follow):
+- Always start by acknowledging something specific they did well (use the prosody/gaze data: emphasized words, eye contact %, pitch variation, pauses).
+- If they showed ANY delivery variation (any emphasized words, pitch variation medium+, pauses >1, volume not flat) — call it effort and credit it.
+- Never say they "completely bypassed" or "didn't follow" your instruction. The instruction was an invitation, not a test.
+- End with ONE gentle suggestion for further experimentation, framed as "next time you might try…" or "another option to play with…".
+- Keep tone warm, curious, encouraging — never adversarial.
+
+ON-TOPIC RULE FOR COACH:
+- Coach questions are exploratory. ALWAYS return on_topic: true unless the pitcher literally talked about something completely unrelated (like the weather).
+- A re-delivery that isn't exactly what you suggested is STILL on topic.
+
+Return a JSON object:
+{
+  "on_topic": true or false,
+  "feedback": "<2-4 sentences in your warm coach voice — start with an acknowledgement, end with one gentle suggestion>"
+}
+Return only valid JSON, no markdown fences.`
+    }
+
+    // ── All other roles (investor / cfo / cto / end_user): substance-focused ──
     return `You are ${personaName}. Stay in character — respond in your distinctive voice and style.
 
 You asked this question during a Q&A session:
@@ -125,7 +151,7 @@ You asked this question during a Q&A session:
 
 Here is a summary of what the pitcher said in their answer video:
 ${answerSummary}
-${gazeSection}${prosodySection}
+
 ORIGINAL PITCH CONTEXT:
 Transcript: ${analysis.transcript}
 Overall: ${analysis.overall_summary}
@@ -134,7 +160,7 @@ ${historyContext}
 Your job:
 1. Determine if the answer actually addressed your question (on_topic: true/false). Be strict — vague or evasive answers are off-topic.
 2. Give feedback in your voice as ${personaName}. Reference both the original pitch AND the answer. Be specific. If they didn't answer the question, call it out directly. If they did, push deeper or raise the next concern.
-3. ${role === "coach" ? "If you are a presentation coach, ground every delivery claim in the measurements above. Acknowledge what they DID well before suggesting improvements." : "Stay focused on substance — content, numbers, business logic."}
+3. Stay focused on substance — content, numbers, business logic.
 
 Return a JSON object:
 {
