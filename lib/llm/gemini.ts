@@ -25,6 +25,25 @@ import { endUserPrompt } from "@/lib/prompts/end-user"
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!)
 const fileManager = new GoogleAIFileManager(process.env.GEMINI_API_KEY!)
 
+// ─── Token tracking ───────────────────────────────────────────────────────────
+
+export interface TokenUsage { input: number; output: number; total: number }
+
+export class TokenTracker {
+  private input = 0
+  private output = 0
+
+  add(meta: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number } | undefined) {
+    if (!meta) return
+    this.input += meta.promptTokenCount ?? 0
+    this.output += meta.candidatesTokenCount ?? 0
+  }
+
+  get(): TokenUsage {
+    return { input: this.input, output: this.output, total: this.input + this.output }
+  }
+}
+
 // Strip markdown fences and extract JSON from Gemini responses
 function extractJSON(text: string): string {
   const trimmed = text.trim()
@@ -32,6 +51,13 @@ function extractJSON(text: string): string {
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/)
   if (fenced) return fenced[1].trim()
   return trimmed
+}
+
+// Module-level active tracker — set by API route before calling pipeline functions
+let _activeTracker: TokenTracker | null = null
+export function setActiveTracker(t: TokenTracker | null) { _activeTracker = t }
+function trackUsage(meta: { promptTokenCount?: number; candidatesTokenCount?: number } | undefined) {
+  _activeTracker?.add(meta)
 }
 
 // ─── Persona prompt map ───────────────────────────────────────────────────────
@@ -135,6 +161,7 @@ export async function analyzeVideo(videoBuffer: Buffer, mimeType: string, pitchC
 
   try { await fileManager.deleteFile(uploadedFileName) } catch { /* ignore */ }
 
+  trackUsage(result.response.usageMetadata)
   const text = result.response.text().trim()
   return JSON.parse(extractJSON(text)) as VideoAnalysis
 }
@@ -213,6 +240,7 @@ Return only valid JSON, no markdown fences.`
   }
 
   const result = await model.generateContent(prompt)
+  trackUsage(result.response.usageMetadata)
   const text = result.response.text().trim()
   const parsed = JSON.parse(extractJSON(text))
 
@@ -327,6 +355,7 @@ Rules:
 
   const model = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite" })
   const result = await model.generateContent(prompt)
+  trackUsage(result.response.usageMetadata)
   const text = result.response.text().trim()
   return JSON.parse(extractJSON(text)) as ConsolidatedFeedback
 }
@@ -387,6 +416,7 @@ If none qualify, return an empty array [].
 Example: ["Americans spend $46 billion on fishing equipment each year", "30 billion of that is spent on fishing lures alone"]
 Return only valid JSON array, no markdown fences.`)
 
+  trackUsage(classifyResult.response.usageMetadata)
   const claimsText = classifyResult.response.text().trim()
   let claims: string[]
   try {
@@ -438,6 +468,7 @@ Source rules:
 Return only valid JSON array, no markdown fences.`
 
   const verifyResult = await groundedModel.generateContent(verifyPrompt)
+  trackUsage(verifyResult.response.usageMetadata)
   const verifyText = verifyResult.response.text().trim()
 
   let verifiedClaims: FactClaim[]

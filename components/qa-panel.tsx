@@ -260,10 +260,11 @@ function TurnHistory({ turns }: { turns: QATurn[] }) {
 
 // ─── Main Q&A panel ───────────────────────────────────────────────────────────
 
-export function QAPanel({ analysis, activeRoles, onTokens }: {
+export function QAPanel({ analysis, activeRoles, onTokens, isOverLimit }: {
     analysis: VideoAnalysis
     activeRoles: JudgeRole[]
     onTokens?: (t: { input: number; output: number; total: number }) => void
+    isOverLimit?: boolean
 }) {
     const [session, setSession] = useState<QASession>(() => loadSession())
     const [qaState, setQaState] = useState<QAState>("selecting")
@@ -286,6 +287,10 @@ export function QAPanel({ analysis, activeRoles, onTokens }: {
 
     async function handleAskQuestion() {
         if (!selectedRole) return
+        if (isOverLimit) {
+            setError("Token limit reached. Raise the limit in the top-right corner to continue.")
+            return
+        }
         setError(null); setQaState("asking"); setCurrentQuestion(null); setLastFeedback(null)
         try {
             const res = await fetch("/api/qa/question", {
