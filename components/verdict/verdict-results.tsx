@@ -100,7 +100,7 @@ function VerdictHero({
 
   return (
     <section className="relative studio-stage rounded-md border border-primary/50 overflow-hidden">
-      <div className="absolute inset-0 bg-gradient-to-b from-primary/20 via-primary/5 to-transparent pointer-events-none" />
+      <div className="absolute inset-0 bg-linear-to-b from-primary/20 via-primary/5 to-transparent pointer-events-none" />
       <div className="relative px-6 sm:px-10 py-8 sm:py-12">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8">
           <div className="flex-1 space-y-4 min-w-0">
@@ -173,7 +173,7 @@ function JudgePanel({
               type="button"
               onClick={() => onSelectRole(g.role)}
               className={`
-                snap-start shrink-0 w-[8.5rem] flex flex-col items-center gap-2.5 p-4 rounded-md border transition-all
+                snap-start shrink-0 w-34 flex flex-col items-center gap-2.5 p-4 rounded-md border transition-all
                 ${active
                   ? "border-primary bg-primary/15 shadow-[0_0_24px_oklch(0.78_0.14_85/0.2)]"
                   : "border-border/80 bg-card/80 hover:border-primary/50"
@@ -346,7 +346,7 @@ function CriteriaSourceInfo({ personaId, role }: { personaId: string; role: stri
 
       {visible && (
         <div
-          className="fixed z-[200] max-w-xs w-72 rounded-md border border-border/60 bg-popover px-3 py-3 text-xs text-popover-foreground shadow-xl space-y-2 pointer-events-none"
+          className="fixed z-200 max-w-xs w-72 rounded-md border border-border/60 bg-popover px-3 py-3 text-xs text-popover-foreground shadow-xl space-y-2 pointer-events-none"
           style={{ top: pos.top, left: pos.left }}
         >
           <p className="font-semibold text-foreground">{source.framework}</p>
