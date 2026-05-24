@@ -179,8 +179,8 @@ function VideoRecorder({ onRecorded, enableGaze }: {
         <div className="space-y-3">
             <div className="w-full rounded-xl overflow-hidden bg-black relative">
                 {preview
-                    ? <video src={preview} controls className="w-full block" />
-                    : <video ref={videoRef} muted className="w-full block" />
+                    ? <video src={preview} controls className="w-full aspect-video" />
+                    : <video ref={videoRef} muted className="w-full aspect-video" />
                 }
                 {recording && (
                     <div className="absolute top-3 right-3 flex gap-2">
@@ -278,8 +278,16 @@ export function QAPanel({ analysis, activeRoles, onTokens, isOverLimit }: {
     const [currentQuestion, setCurrentQuestion] = useState<string | null>(null)
     const [lastFeedback, setLastFeedback] = useState<{ on_topic: boolean; feedback: string } | null>(null)
     const [error, setError] = useState<string | null>(null)
+    const questionRef = useRef<HTMLDivElement>(null)
 
     useEffect(() => { saveSession(session) }, [session])
+
+    // Scroll question into view when recording starts so user can see question + camera together
+    useEffect(() => {
+        if (qaState === "recording" && questionRef.current) {
+            questionRef.current.scrollIntoView({ behavior: "smooth", block: "start" })
+        }
+    }, [qaState])
 
     function handleSelect(role: JudgeRole, persona: PersonaDef) {
         setSelectedRole(role)
@@ -383,17 +391,19 @@ export function QAPanel({ analysis, activeRoles, onTokens, isOverLimit }: {
             )}
 
             {qaState === "recording" && currentQuestion && (
-                <Card className="border-primary/40 bg-primary/5">
-                    <CardHeader className="pb-2">
-                        <CardTitle className="text-base flex items-center gap-2">
-                            <span>{displayEmoji}</span>{displayName} asks:
-                            {isCoach && <span className="text-sm text-muted-foreground ml-auto">Gaze tracking active</span>}
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <p className="text-xl font-medium leading-relaxed text-foreground">&ldquo;{currentQuestion}&rdquo;</p>
-                    </CardContent>
-                </Card>
+                <div ref={questionRef}>
+                    <Card className="border-primary/40 bg-primary/5">
+                        <CardHeader className="pb-2">
+                            <CardTitle className="text-base flex items-center gap-2">
+                                <span>{displayEmoji}</span>{displayName} asks:
+                                {isCoach && <span className="text-sm text-muted-foreground ml-auto">Gaze tracking active</span>}
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <p className="text-base font-medium leading-relaxed text-foreground">&ldquo;{currentQuestion}&rdquo;</p>
+                        </CardContent>
+                    </Card>
+                </div>
             )}
 
             {qaState === "recording" && (
