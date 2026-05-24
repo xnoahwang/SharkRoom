@@ -1,34 +1,40 @@
 "use client"
 
 import { useState, useRef, useEffect } from "react"
+import {
+  Check,
+  Clapperboard,
+  FileText,
+  Loader2,
+  MessageSquare,
+  ScanSearch,
+  ScrollText,
+  Target,
+  Upload,
+  AlertTriangle,
+} from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { StudioShell } from "@/components/studio/studio-shell"
 import type {
-  AnalyzeResponse, RoleGroup, PersonaFeedback, FeedbackItem, JudgeRole, FactClaim,
+  AnalyzeResponse, RoleGroup, PersonaFeedback, JudgeRole, FactClaim,
 } from "@/lib/types"
 import { ROLE_CONFIG, ANALYSIS_SESSION_KEY, RESULT_SESSION_KEY, CONTEXT_SESSION_KEY } from "@/lib/types"
+import { priorityPanelClass, scoreBarColor, scoreTextClass } from "@/lib/score-styles"
 import { QAPanel } from "@/components/qa-panel"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type State = "idle" | "analyzing" | "done" | "error"
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function priorityColor(priority: FeedbackItem["priority"]) {
-  return {
-    high: "bg-red-100 text-red-800 border-red-200",
-    medium: "bg-yellow-100 text-yellow-800 border-yellow-200",
-    low: "bg-green-100 text-green-800 border-green-200",
-  }[priority]
-}
-
-function scoreColor(score: number) {
-  if (score >= 7) return "text-green-600"
-  if (score >= 5) return "text-yellow-600"
-  return "text-red-600"
+function StepBadge({ n }: { n: number }) {
+  return (
+    <span className="text-[10px] font-bold bg-primary text-primary-foreground w-5 h-5 rounded-sm flex items-center justify-center shrink-0">
+      {n}
+    </span>
+  )
 }
 
 // ─── Progress timer ───────────────────────────────────────────────────────────
@@ -54,18 +60,18 @@ function AnalyzingIndicator({ progress }: { progress: ProgressState }) {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-xl animate-spin" style={{ animationDuration: "2s" }}>⚙️</span>
+          <Loader2 className="size-4 text-primary animate-spin" />
           <span className="text-sm font-medium">{progress.label}</span>
         </div>
         <span className="text-sm tabular-nums text-muted-foreground">{timeStr}</span>
       </div>
-      <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
+      <div className="w-full bg-muted/80 rounded-sm h-2 overflow-hidden border border-border/60">
         <div
-          className="h-full bg-primary rounded-full transition-all duration-500 ease-out"
+          className="h-full bg-primary rounded-sm transition-all duration-500 ease-out shadow-[0_0_12px_oklch(0.78_0.14_85/0.5)]"
           style={{ width: `${progress.pct}%` }}
         />
       </div>
-      <p className="text-xs text-muted-foreground text-right">{progress.pct}%</p>
+      <p className="text-xs text-muted-foreground text-right tabular-nums">{progress.pct}%</p>
     </div>
   )
 }
@@ -97,11 +103,16 @@ function UploadZone({ onSubmit, isLoading, state, progress }: {
 
   if (isLoading) {
     return (
-      <div className="border-2 border-dashed border-muted rounded-xl px-10 py-8 space-y-4">
-        <div className="text-center">
-          <p className="font-medium text-lg">Analyzing your pitch…</p>
-          <p className="text-sm text-muted-foreground mt-1">Sit tight — judges are reviewing your video</p>
+      <div className="studio-stage rounded-md border border-primary/30 bg-card/80 backdrop-blur-sm px-8 py-10 space-y-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="live-badge">Live</span>
+          <p className="font-display text-2xl tracking-wide text-foreground uppercase">
+            Judges deliberating
+          </p>
         </div>
+        <p className="text-sm text-muted-foreground">
+          Your pitch is on stage — AI judges are scoring delivery, claims, and strategy.
+        </p>
         <AnalyzingIndicator progress={progress} />
       </div>
     )
@@ -119,10 +130,10 @@ function UploadZone({ onSubmit, isLoading, state, progress }: {
         <div className="space-y-1">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold bg-primary text-primary-foreground w-5 h-5 rounded-full flex items-center justify-center">1</span>
+              <StepBadge n={1} />
               <p className="font-medium text-sm">Add evaluation context <span className="text-muted-foreground font-normal">(optional)</span></p>
             </div>
-            <span className="text-xs text-muted-foreground">Step 1 of 2</span>
+            <span className="text-xs uppercase tracking-widest text-muted-foreground">01 / 02</span>
           </div>
           <p className="text-xs text-muted-foreground pl-7">
             Paste competition rules, judging criteria, or any background info. Judges will score against these standards instead of generic ones.
@@ -133,15 +144,16 @@ function UploadZone({ onSubmit, isLoading, state, progress }: {
           value={contextText}
           onChange={e => handleContextChange(e.target.value)}
           placeholder="e.g. This is a healthcare startup competition. Judges will evaluate on clinical viability, regulatory pathway, and patient impact..."
-          className="w-full h-32 text-sm border border-border rounded-lg p-3 resize-none focus:outline-none focus:ring-1 focus:ring-primary bg-background"
+          className="w-full h-32 text-sm border border-border rounded-md p-3 resize-none focus:outline-none focus:ring-1 focus:ring-primary bg-card/60"
         />
 
         <div className="flex items-center gap-3">
           <button
             onClick={() => pdfInputRef.current?.click()}
-            className="flex items-center gap-2 text-xs border border-border hover:border-primary px-3 py-2 rounded-lg transition-colors"
+            className="flex items-center gap-2 text-xs border border-border hover:border-primary px-3 py-2 rounded-md transition-colors"
           >
-            📄 {contextPdf ? contextPdf.name : "Upload PDF"}
+            <FileText className="size-3.5" />
+            {contextPdf ? contextPdf.name : "Upload PDF"}
           </button>
           {contextPdf && (
             <button onClick={() => setContextPdf(null)} className="text-xs text-muted-foreground hover:text-destructive transition-colors">
@@ -166,9 +178,9 @@ function UploadZone({ onSubmit, isLoading, state, progress }: {
           </button>
           <button
             onClick={() => setStep(2)}
-            className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-medium py-2.5 rounded-lg transition-colors text-sm"
+            className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-2.5 rounded-md transition-colors text-sm uppercase tracking-wide"
           >
-            Next: Upload video →
+            Next: Upload video
           </button>
         </div>
       </div>
@@ -181,17 +193,19 @@ function UploadZone({ onSubmit, isLoading, state, progress }: {
       {statusBanner}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-xs font-bold bg-primary text-primary-foreground w-5 h-5 rounded-full flex items-center justify-center">2</span>
+          <StepBadge n={2} />
           <p className="font-medium text-sm">Upload your pitch video</p>
         </div>
         <div className="flex items-center gap-3">
           {(contextText.trim() || contextPdf) && (
-            <span className="text-xs text-green-600">✓ Context added</span>
+            <span className="text-xs text-score-high flex items-center gap-1">
+              <Check className="size-3" /> Context added
+            </span>
           )}
           <button onClick={() => setStep(1)} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
             ← Edit context
           </button>
-          <span className="text-xs text-muted-foreground">Step 2 of 2</span>
+          <span className="text-xs uppercase tracking-widest text-muted-foreground">02 / 02</span>
         </div>
       </div>
 
@@ -199,7 +213,7 @@ function UploadZone({ onSubmit, isLoading, state, progress }: {
         onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) handleVideoSelect(f) }}
         onDragOver={e => e.preventDefault()}
         onClick={() => videoInputRef.current?.click()}
-        className="border-2 border-dashed border-border hover:border-primary hover:bg-primary/5 rounded-xl p-12 text-center transition-colors cursor-pointer"
+        className="studio-stage border-2 border-dashed border-primary/40 hover:border-primary rounded-md p-14 text-center transition-all cursor-pointer group"
       >
         <input
           ref={videoInputRef}
@@ -208,9 +222,13 @@ function UploadZone({ onSubmit, isLoading, state, progress }: {
           className="hidden"
           onChange={e => { const f = e.target.files?.[0]; if (f) handleVideoSelect(f) }}
         />
-        <div className="space-y-3">
-          <div className="text-4xl">🎬</div>
-          <p className="font-medium">Drop your pitch video here</p>
+        <div className="space-y-4 flex flex-col items-center">
+          <div className="rounded-full border border-primary/50 bg-primary/10 p-4 group-hover:bg-primary/20 transition-colors">
+            <Clapperboard className="size-10 text-primary" strokeWidth={1.25} />
+          </div>
+          <p className="font-display text-2xl uppercase tracking-wide text-foreground">
+            Drop your pitch reel
+          </p>
           <p className="text-sm text-muted-foreground">MP4, WebM, MOV · max 200MB</p>
         </div>
       </div>
@@ -222,10 +240,10 @@ function UploadZone({ onSubmit, isLoading, state, progress }: {
 
 function verdictStyle(verdict: FactClaim["verdict"]) {
   return {
-    verified: { bg: "bg-green-50 border-green-200", badge: "bg-green-100 text-green-800", icon: "✓" },
-    partial: { bg: "bg-yellow-50 border-yellow-200", badge: "bg-yellow-100 text-yellow-800", icon: "~" },
-    unverified: { bg: "bg-gray-50 border-gray-200", badge: "bg-gray-100 text-gray-700", icon: "?" },
-    disputed: { bg: "bg-red-50 border-red-200", badge: "bg-red-100 text-red-800", icon: "✗" },
+    verified: { panel: "border-score-high/40 bg-score-high/10", badge: "bg-score-high/20 text-score-high", icon: "✓" },
+    partial: { panel: "border-score-mid/40 bg-score-mid/10", badge: "bg-score-mid/20 text-score-mid", icon: "~" },
+    unverified: { panel: "border-border bg-muted/40", badge: "bg-muted text-muted-foreground", icon: "?" },
+    disputed: { panel: "border-score-low/40 bg-score-low/10", badge: "bg-score-low/20 text-score-low", icon: "✗" },
   }[verdict]
 }
 
@@ -251,20 +269,20 @@ function FactCheckView({ data }: { data: AnalyzeResponse["factCheck"] }) {
     <div className="space-y-4">
       {/* Summary banner */}
       <Card className={
-        counts.disputed > 0 ? "border-red-200 bg-red-50"
-          : counts.partial > 0 ? "border-yellow-200 bg-yellow-50"
-            : "border-green-200 bg-green-50"
+        counts.disputed > 0 ? "border-score-low/50 bg-score-low/10"
+          : counts.partial > 0 ? "border-score-mid/50 bg-score-mid/10"
+            : "border-score-high/50 bg-score-high/10"
       }>
         <CardContent className="pt-4 pb-4 flex items-center gap-4">
-          <span className="text-2xl">{counts.disputed > 0 ? "⚠️" : counts.partial > 0 ? "⚠️" : "✅"}</span>
+          <AlertTriangle className={`size-6 shrink-0 ${counts.disputed > 0 || counts.partial > 0 ? "text-score-mid" : "text-score-high"}`} />
           <div className="flex-1">
-            <p className="text-sm font-medium">{data.summary}</p>
+            <p className="text-sm font-medium leading-relaxed">{data.summary}</p>
           </div>
-          <div className="flex gap-2 shrink-0">
-            {counts.verified > 0 && <span className="text-xs px-2 py-1 rounded-full bg-green-100 text-green-800">✓ {counts.verified} verified</span>}
-            {counts.partial > 0 && <span className="text-xs px-2 py-1 rounded-full bg-yellow-100 text-yellow-800">~ {counts.partial} partial</span>}
-            {counts.disputed > 0 && <span className="text-xs px-2 py-1 rounded-full bg-red-100 text-red-800">✗ {counts.disputed} disputed</span>}
-            {counts.unverified > 0 && <span className="text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-700">? {counts.unverified} unverified</span>}
+          <div className="flex gap-2 shrink-0 flex-wrap justify-end">
+            {counts.verified > 0 && <span className="text-xs px-2 py-1 rounded-sm border border-score-high/40 bg-score-high/15 text-score-high">✓ {counts.verified}</span>}
+            {counts.partial > 0 && <span className="text-xs px-2 py-1 rounded-sm border border-score-mid/40 bg-score-mid/15 text-score-mid">~ {counts.partial}</span>}
+            {counts.disputed > 0 && <span className="text-xs px-2 py-1 rounded-sm border border-score-low/40 bg-score-low/15 text-score-low">✗ {counts.disputed}</span>}
+            {counts.unverified > 0 && <span className="text-xs px-2 py-1 rounded-sm border border-border bg-muted/50 text-muted-foreground">? {counts.unverified}</span>}
           </div>
         </CardContent>
       </Card>
@@ -274,7 +292,7 @@ function FactCheckView({ data }: { data: AnalyzeResponse["factCheck"] }) {
         {data.claims.map((claim, i) => {
           const style = verdictStyle(claim.verdict)
           return (
-            <div key={i} className={`rounded-lg border p-3 ${style.bg}`}>
+            <div key={i} className={`rounded-md border p-3 ${style.panel}`}>
               <div className="flex items-start gap-3">
                 <span className={`text-xs font-bold px-1.5 py-0.5 rounded shrink-0 mt-0.5 ${style.badge}`}>
                   {style.icon} {claim.verdict}
@@ -310,17 +328,17 @@ function ScoreRing({ score }: { score: number }) {
   const r = 28
   const circ = 2 * Math.PI * r
   const dash = (Math.min(score, 10) / 10) * circ
-  const color = score >= 7 ? "#16a34a" : score >= 5 ? "#ca8a04" : "#dc2626"
+  const color = scoreBarColor(score)
 
   return (
     <div className="relative w-20 h-20 flex items-center justify-center">
       <svg className="absolute inset-0 -rotate-90" width="80" height="80">
-        <circle cx="40" cy="40" r={r} fill="none" stroke="#e5e7eb" strokeWidth="6" />
+        <circle cx="40" cy="40" r={r} fill="none" stroke="oklch(0.22 0.04 265)" strokeWidth="6" />
         <circle cx="40" cy="40" r={r} fill="none" stroke={color} strokeWidth="6"
           strokeDasharray={`${dash} ${circ}`} strokeLinecap="round" />
       </svg>
       <div className="text-center">
-        <span className={`text-lg font-bold ${scoreColor(score)}`}>{score}</span>
+        <span className={`text-lg font-bold tabular-nums ${scoreTextClass(score)}`}>{score}</span>
         <span className="text-xs text-muted-foreground">/10</span>
       </div>
     </div>
@@ -331,7 +349,7 @@ function ScoreRing({ score }: { score: number }) {
 
 function PersonaCard({ persona }: { persona: PersonaFeedback }) {
   return (
-    <Card>
+    <Card className="border-border/80 bg-card/90">
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -351,14 +369,14 @@ function PersonaCard({ persona }: { persona: PersonaFeedback }) {
           <div key={i} className="space-y-1">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium">{c.criterion}</span>
-              <span className={`text-xs font-bold tabular-nums ${scoreColor(c.score)}`}>{c.score}/10</span>
+              <span className={`text-xs font-bold tabular-nums ${scoreTextClass(c.score)}`}>{c.score}/10</span>
             </div>
-            <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+            <div className="w-full bg-muted/80 rounded-sm h-1.5 overflow-hidden">
               <div
-                className="h-full rounded-full transition-all"
+                className="h-full rounded-sm transition-all"
                 style={{
                   width: `${c.score * 10}%`,
-                  backgroundColor: c.score >= 7 ? "#16a34a" : c.score >= 5 ? "#ca8a04" : "#dc2626",
+                  backgroundColor: scoreBarColor(c.score),
                 }}
               />
             </div>
@@ -386,15 +404,15 @@ function RoleGroupView({ group }: { group: RoleGroup }) {
             key={p.id}
             onClick={() => setActiveIdx(i)}
             className={`
-              text-sm px-3 py-1.5 rounded-full border transition-all
+              text-sm px-3 py-1.5 rounded-sm border transition-all
               ${activeIdx === i
-                ? "bg-primary text-primary-foreground border-primary"
-                : "bg-background border-border hover:border-primary hover:text-primary"
+                ? "bg-primary text-primary-foreground border-primary shadow-[0_0_16px_oklch(0.78_0.14_85/0.25)]"
+                : "bg-card/60 border-border hover:border-primary/60 hover:text-primary"
               }
             `}
           >
-            {p.emoji} {p.name}
-            <span className={`ml-1.5 text-xs font-bold ${activeIdx === i ? "text-primary-foreground/80" : scoreColor(p.score)}`}>
+            <span className="mr-1">{p.emoji}</span>{p.name}
+            <span className={`ml-1.5 text-xs font-bold tabular-nums ${activeIdx === i ? "text-primary-foreground/80" : scoreTextClass(p.score)}`}>
               {p.score}
             </span>
           </button>
@@ -412,29 +430,51 @@ function RoleGroupView({ group }: { group: RoleGroup }) {
 function ConsolidatedView({ data }: { data: AnalyzeResponse["consolidated"] }) {
   const weaknesses = data.items.filter(i => i.type === "weakness")
   const strengths = data.items.filter(i => i.type === "strength")
+  const [displayScore, setDisplayScore] = useState(0)
+
+  useEffect(() => {
+    const target = data.overall_score
+    let frame = 0
+    const steps = 24
+    const id = setInterval(() => {
+      frame++
+      setDisplayScore(Math.round((target * frame) / steps * 10) / 10)
+      if (frame >= steps) {
+        setDisplayScore(target)
+        clearInterval(id)
+      }
+    }, 28)
+    return () => clearInterval(id)
+  }, [data.overall_score])
 
   return (
     <div className="space-y-6">
-      <Card className="border-primary/30 bg-primary/5">
-        <CardContent className="pt-5 flex items-center gap-6">
-          <div className="text-center shrink-0">
-            <p className={`text-4xl font-bold ${scoreColor(data.overall_score)}`}>{data.overall_score}</p>
-            <p className="text-xs text-muted-foreground">/ 10</p>
+      <Card className="relative overflow-hidden border-primary/40 bg-card studio-stage">
+        <div className="absolute inset-0 bg-gradient-to-br from-primary/15 via-transparent to-transparent pointer-events-none" />
+        <CardContent className="relative pt-6 pb-6 flex flex-col sm:flex-row items-start sm:items-center gap-6">
+          <div className="shrink-0">
+            <p className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground mb-1">Verdict</p>
+            <p className={`font-display text-7xl leading-none tabular-nums animate-score-reveal ${scoreTextClass(data.overall_score)}`}>
+              {displayScore}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">out of 10</p>
           </div>
-          <Separator orientation="vertical" className="h-12" />
-          <p className="text-sm leading-relaxed">{data.one_line_verdict}</p>
+          <Separator orientation="vertical" className="hidden sm:block h-16 bg-border" />
+          <p className="text-base leading-relaxed text-foreground/90 italic border-l-2 border-primary/50 pl-4 sm:pl-0 sm:border-l-0 sm:border-none">
+            &ldquo;{data.one_line_verdict}&rdquo;
+          </p>
         </CardContent>
       </Card>
 
       {weaknesses.length > 0 && (
         <div>
-          <h3 className="text-sm font-semibold mb-3 text-red-700">Areas to Improve</h3>
+          <h3 className="text-xs font-semibold uppercase tracking-widest mb-3 text-score-low">Areas to improve</h3>
           <div className="space-y-2">
             {weaknesses.map((item, i) => (
-              <div key={i} className={`rounded-lg border p-3 ${priorityColor(item.priority)}`}>
+              <div key={i} className={`rounded-md border p-3 ${priorityPanelClass(item.priority)}`}>
                 <div className="space-y-2"><p className="text-sm">{item.point}</p><div className="flex gap-1 flex-wrap">
                   {item.raised_by.map((j, ji) => (
-                    <span key={`${j}-${ji}`} className="text-xs px-1.5 py-0.5 rounded bg-white/60 border border-current/20">{j}</span>
+                    <span key={`${j}-${ji}`} className="text-xs px-1.5 py-0.5 rounded-sm bg-background/40 border border-border/60">{j}</span>
                   ))}
                 </div>
                 </div>
@@ -446,13 +486,13 @@ function ConsolidatedView({ data }: { data: AnalyzeResponse["consolidated"] }) {
 
       {strengths.length > 0 && (
         <div>
-          <h3 className="text-sm font-semibold mb-3 text-green-700">What&apos;s Working</h3>
+          <h3 className="text-xs font-semibold uppercase tracking-widest mb-3 text-score-high">What&apos;s working</h3>
           <div className="space-y-2">
             {strengths.map((item, i) => (
-              <div key={i} className={`rounded-lg border p-3 ${priorityColor(item.priority)}`}>
+              <div key={i} className={`rounded-md border p-3 ${priorityPanelClass(item.priority)}`}>
                 <div className="space-y-2"><p className="text-sm">{item.point}</p><div className="flex gap-1 flex-wrap">
                   {item.raised_by.map((j, ji) => (
-                    <span key={`${j}-${ji}`} className="text-xs px-1.5 py-0.5 rounded bg-white/60 border border-current/20">{j}</span>
+                    <span key={`${j}-${ji}`} className="text-xs px-1.5 py-0.5 rounded-sm bg-background/40 border border-border/60">{j}</span>
                   ))}
                 </div>
                 </div>
@@ -484,102 +524,120 @@ function Results({ data, videoUrl, onReselect, onReset }: {
   const activeRoles = roles.map(r => r.role) as JudgeRole[]
 
   return (
-    <div className="space-y-8">
-      {/* Top bar */}
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">Analysis complete</p>
+    <div className="space-y-6">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <p className="text-[10px] uppercase tracking-[0.2em] text-primary">Session complete</p>
+          <p className="font-display text-2xl uppercase tracking-wide text-foreground">The verdict is in</p>
+        </div>
         <button
           onClick={onReset}
-          className="text-xs border border-border hover:border-primary px-3 py-1.5 rounded-lg transition-colors"
+          className="flex items-center gap-1.5 text-xs border border-border hover:border-primary px-3 py-2 rounded-md transition-colors shrink-0"
         >
-          ↑ Upload new video
+          <Upload className="size-3.5" />
+          New pitch
         </button>
       </div>
 
-      {/* Video player or re-select prompt */}
-      {videoUrl ? (
-        <div className="w-full rounded-xl overflow-hidden bg-black">
-          <video src={videoUrl} controls className="w-full block" />
-        </div>
-      ) : (
-        <div
-          onClick={() => reselectRef.current?.click()}
-          className="w-full rounded-xl border-2 border-dashed border-border hover:border-primary bg-muted/30 hover:bg-primary/5 transition-colors cursor-pointer py-10 text-center space-y-2"
-        >
-          <input
-            ref={reselectRef}
-            type="file"
-            accept="video/mp4,video/webm,video/quicktime"
-            className="hidden"
-            onChange={e => { const f = e.target.files?.[0]; if (f) onReselect(f) }}
-          />
-          <p className="text-2xl">🎬</p>
-          <p className="text-sm font-medium">Video unavailable after page refresh</p>
-          <p className="text-xs text-muted-foreground">Click to re-select the same video file to replay it — your analysis results are still here</p>
-        </div>
-      )}
-
-      {/* Transcript */}
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base flex items-center gap-2">
-            📝 Transcript
-            <div className="flex gap-1 flex-wrap">
-              {analysis.end_user_types.map(t => (
-                <Badge key={t} variant="secondary" className="text-xs">{t}</Badge>
-              ))}
+      <div className="grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] gap-8 items-start">
+        <div className="lg:sticky lg:top-6 space-y-4">
+          {videoUrl ? (
+            <div className="w-full rounded-md overflow-hidden bg-black studio-stage ring-1 ring-primary/30">
+              <video src={videoUrl} controls className="w-full block aspect-video object-contain" />
             </div>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-sm leading-relaxed text-muted-foreground italic">
-            &ldquo;{analysis.transcript}&rdquo;
-          </p>
-        </CardContent>
-      </Card>
+          ) : (
+            <div
+              onClick={() => reselectRef.current?.click()}
+              className="w-full rounded-md border-2 border-dashed border-primary/30 hover:border-primary bg-card/50 transition-colors cursor-pointer py-12 text-center space-y-3 studio-stage"
+            >
+              <input
+                ref={reselectRef}
+                type="file"
+                accept="video/mp4,video/webm,video/quicktime"
+                className="hidden"
+                onChange={e => { const f = e.target.files?.[0]; if (f) onReselect(f) }}
+              />
+              <Clapperboard className="size-8 text-primary mx-auto" />
+              <p className="text-sm font-medium">Re-attach your pitch video</p>
+              <p className="text-xs text-muted-foreground px-6">Results are saved — select the same file to replay</p>
+            </div>
+          )}
 
-      {/* Feedback / Q&A tabs */}
-      <Tabs defaultValue="feedback">
-        <TabsList className="w-full">
-          <TabsTrigger value="feedback" className="flex-1">💬 Feedback</TabsTrigger>
-          <TabsTrigger value="qa" className="flex-1">🎯 Q&amp;A</TabsTrigger>
-        </TabsList>
+          <Card className="bg-card/80 border-border/80">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm flex items-center gap-2 uppercase tracking-wide">
+                <ScrollText className="size-4 text-primary" />
+                Transcript
+                <div className="flex gap-1 flex-wrap ml-auto">
+                  {analysis.end_user_types.map(t => (
+                    <Badge key={t} variant="secondary" className="text-[10px] font-normal">{t}</Badge>
+                  ))}
+                </div>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm leading-relaxed text-muted-foreground italic max-h-48 overflow-y-auto">
+                &ldquo;{analysis.transcript}&rdquo;
+              </p>
+            </CardContent>
+          </Card>
+        </div>
 
-        {/* Feedback tab */}
-        <TabsContent value="feedback" className="mt-4">
-          <Tabs defaultValue="summary">
-            <TabsList className="w-full flex-wrap h-auto gap-1">
-              <TabsTrigger value="summary" className="flex-1">📋 Summary</TabsTrigger>
-              <TabsTrigger value="factcheck" className="flex-1">🔍 Fact Check</TabsTrigger>
-              {roles.map(g => (
-                <TabsTrigger key={g.role} value={g.role} className="flex-1">
-                  {ROLE_CONFIG[g.role].emoji} {ROLE_CONFIG[g.role].label}
-                  <span className={`ml-1.5 text-xs font-bold ${scoreColor(g.avg_score)}`}>{g.avg_score}</span>
-                </TabsTrigger>
-              ))}
+        <div className="min-w-0">
+          <Tabs defaultValue="feedback">
+            <TabsList className="w-full bg-card/60 border border-border/60 p-1 h-auto">
+              <TabsTrigger value="feedback" className="flex-1 gap-1.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                <MessageSquare className="size-3.5" />
+                Feedback
+              </TabsTrigger>
+              <TabsTrigger value="qa" className="flex-1 gap-1.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                <Target className="size-3.5" />
+                Q&amp;A
+              </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="summary" className="mt-4">
-              <ConsolidatedView data={consolidated} />
+            <TabsContent value="feedback" className="mt-4">
+              <Tabs defaultValue="summary">
+                <TabsList className="w-full flex-wrap h-auto gap-1 bg-transparent p-0">
+                  <TabsTrigger value="summary" className="gap-1 text-xs sm:text-sm">
+                    <FileText className="size-3.5" />
+                    Summary
+                  </TabsTrigger>
+                  <TabsTrigger value="factcheck" className="gap-1 text-xs sm:text-sm">
+                    <ScanSearch className="size-3.5" />
+                    Fact check
+                  </TabsTrigger>
+                  {roles.map(g => (
+                    <TabsTrigger key={g.role} value={g.role} className="gap-1 text-xs sm:text-sm">
+                      <span>{ROLE_CONFIG[g.role].emoji}</span>
+                      {ROLE_CONFIG[g.role].label}
+                      <span className={`ml-0.5 text-xs font-bold tabular-nums ${scoreTextClass(g.avg_score)}`}>{g.avg_score}</span>
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+
+                <TabsContent value="summary" className="mt-4">
+                  <ConsolidatedView data={consolidated} />
+                </TabsContent>
+
+                <TabsContent value="factcheck" className="mt-4">
+                  <FactCheckView data={factCheck} />
+                </TabsContent>
+
+                {roles.map(g => (
+                  <TabsContent key={g.role} value={g.role} className="mt-4">
+                    <RoleGroupView group={g} />
+                  </TabsContent>
+                ))}
+              </Tabs>
             </TabsContent>
 
-            <TabsContent value="factcheck" className="mt-4">
-              <FactCheckView data={factCheck} />
+            <TabsContent value="qa" className="mt-4">
+              <QAPanel analysis={analysis} activeRoles={activeRoles} />
             </TabsContent>
-
-            {roles.map(g => (
-              <TabsContent key={g.role} value={g.role} className="mt-4">
-                <RoleGroupView group={g} />
-              </TabsContent>
-            ))}
           </Tabs>
-        </TabsContent>
-
-        {/* Q&A tab */}
-        <TabsContent value="qa" className="mt-4">
-          <QAPanel analysis={analysis} activeRoles={activeRoles} />
-        </TabsContent>
-      </Tabs>
+        </div>
+      </div>
     </div>
   )
 }
@@ -668,34 +726,49 @@ export default function Home() {
     }
   }
 
+  const showParticles = state !== "done"
+
   return (
-    <main className="min-h-screen bg-background text-foreground">
-      <div className="max-w-5xl mx-auto px-4 py-12 space-y-10">
-        <div className="text-center space-y-2">
-          <h1 className="text-4xl font-bold tracking-tight">🦈 Shark Room</h1>
-          <p className="text-muted-foreground text-lg">
-            Upload your pitch video. Get honest feedback from AI judges.
-          </p>
+    <StudioShell showParticles={showParticles}>
+      <main className="min-h-screen text-foreground">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-10">
+          {state !== "done" && (
+            <header className="space-y-4 border-b border-border/50 pb-10">
+              <div className="flex flex-wrap items-center gap-3">
+                {state === "analyzing" && <span className="live-badge">Live</span>}
+                <span className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
+                  Pitch intelligence
+                </span>
+              </div>
+              <h1 className="font-display text-6xl sm:text-7xl md:text-8xl leading-[0.9] tracking-wide text-primary uppercase">
+                Shark Room
+              </h1>
+              <p className="text-lg text-muted-foreground max-w-xl">
+                Upload your pitch reel. Face AI judges, grounded fact-checks, and live Q&amp;A — Shark Tank energy, no fluff.
+              </p>
+            </header>
+          )}
+
+          {state !== "done" && (
+            <div className="max-w-2xl">
+              <UploadZone onSubmit={handleSubmit} isLoading={state === "analyzing"} state={state} progress={progress} />
+            </div>
+          )}
+
+          {state === "error" && error && (
+            <Card className="max-w-2xl border-destructive/50 bg-destructive/10">
+              <CardContent className="pt-4 flex gap-2">
+                <AlertTriangle className="size-4 text-destructive shrink-0 mt-0.5" />
+                <p className="text-sm text-destructive">{error}</p>
+              </CardContent>
+            </Card>
+          )}
+
+          {state === "done" && result && (
+            <Results data={result} videoUrl={videoUrl} onReselect={handleReselect} onReset={handleReset} />
+          )}
         </div>
-
-        <Separator />
-
-        {state !== "done" && (
-          <UploadZone onSubmit={handleSubmit} isLoading={state === "analyzing"} state={state} progress={progress} />
-        )}
-
-        {state === "error" && error && (
-          <Card className="border-destructive/50 bg-destructive/5">
-            <CardContent className="pt-4">
-              <p className="text-sm text-destructive">❌ {error}</p>
-            </CardContent>
-          </Card>
-        )}
-
-        {state === "done" && result && (
-          <Results data={result} videoUrl={videoUrl} onReselect={handleReselect} onReset={handleReset} />
-        )}
-      </div>
-    </main>
+      </main>
+    </StudioShell>
   )
 }

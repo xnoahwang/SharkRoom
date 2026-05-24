@@ -1,0 +1,32 @@
+---
+description: SharkRoom visual design — dark TV studio, gold scores, screenshot-quality UI
+globs: app/**/*.{tsx,css}, components/**/*.tsx
+alwaysApply: false
+---
+
+# SharkRoom UI
+
+## Direction
+- **Impression level 4** — expressive broadcast / boardroom, not generic SaaS
+- **Dark studio** — navy-black base, gold primary (`--primary`), spotlight on upload and verdict
+- **Audience** — hackathon judges and founders reviewing a pitch
+
+## Must
+- Use `font-display` (Bebas Neue) for hero and score headlines only; body stays sans
+- Lucide icons for navigation, tabs, upload, progress — no emoji in chrome
+- Persona emoji only inside judge content cards, not tab labels
+- Two-column results on `lg+`: sticky video left, feedback panel right
+- Score colors via `text-score-high|mid|low` tokens, not hardcoded Tailwind greens
+
+## Must not
+- Purple/cyan gradients, glassmorphism, bento grids, Inter-only typography
+- Centered generic hero with “Welcome to…” copy
+- Full-page Three.js or rotating 3D mascots — atmosphere is CSS/canvas backdrop only
+- `rounded-2xl shadow-lg` on every card — prefer `rounded-md`, border + subtle glow
+
+## Screenshot states (polish these)
+1. Idle hero + upload step 2 (spotlight drop zone)
+2. Analyzing with LIVE indicator
+3. Results summary / verdict scoreboard
+4. Fact check tab
+5. Judge persona card or Q&A

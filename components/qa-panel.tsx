@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useRef, useEffect } from "react"
+import { Loader2 } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
@@ -43,7 +44,7 @@ function EvalProgress() {
         <div className="space-y-3">
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                    <span className="text-base animate-spin" style={{ animationDuration: "2s" }}>⚙️</span>
+                    <Loader2 className="size-4 text-primary animate-spin" />
                     <span className="text-sm font-medium">{currentStep.label}…</span>
                 </div>
                 <span className="text-sm tabular-nums text-muted-foreground">{timeStr}</span>
