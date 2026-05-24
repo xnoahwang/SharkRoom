@@ -53,8 +53,17 @@ function extractJSON(text: string): string {
   const trimmed = text.trim()
   // Remove ```json ... ``` or ``` ... ``` fences
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/)
-  if (fenced) return fenced[1].trim()
-  return trimmed
+  let raw = fenced ? fenced[1].trim() : trimmed
+
+  // Fix common Gemini JSON issues:
+  // 1. Single-quoted property names → double-quoted
+  raw = raw.replace(/'([^']+)'(\s*:)/g, '"$1"$2')
+  // 2. Trailing commas before } or ]
+  raw = raw.replace(/,(\s*[}\]])/g, '$1')
+  // 3. Unquoted property names (word chars followed by colon)
+  raw = raw.replace(/([{,]\s*)([a-zA-Z_][a-zA-Z0-9_]*)(\s*:)/g, '$1"$2"$3')
+
+  return raw
 }
 
 // Module-level active tracker — set by API route before calling pipeline functions
