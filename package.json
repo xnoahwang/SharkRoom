@@ -9,7 +9,6 @@
     "test": "tsx scripts/test-harness.mjs && tsx scripts/test-analyze-route.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.98.0",
     "@base-ui/react": "^1.5.0",
     "@google/generative-ai": "^0.24.1",
     "@mediapipe/tasks-vision": "^0.10.35",

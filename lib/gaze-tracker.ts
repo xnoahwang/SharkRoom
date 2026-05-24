@@ -10,29 +10,6 @@ export interface GazeReport {
     frames_analyzed: number
 }
 
-// Patch console.error at module load time — before MediaPipe WASM initializes.
-// MediaPipe uses console.error for normal INFO/WARNING logs which triggers Next.js dev overlay.
-if (typeof window !== "undefined") {
-    const _orig = console.error.bind(console)
-    console.error = (...args: unknown[]) => {
-        const msg = String(args[0] ?? "")
-        if (
-            msg.includes("TensorFlow Lite") ||
-            msg.includes("XNNPACK") ||
-            msg.includes("INFO:") ||
-            msg.includes("vision_wasm") ||
-            msg.includes("face_landmarker") ||
-            msg.includes("gl_context") ||
-            msg.includes("inference_feedback") ||
-            msg.includes("Graph successfully") ||
-            msg.includes("OpenGL") ||
-            msg.includes("FaceBlendshapes") ||
-            msg.includes("Feedback manager")
-        ) return
-        _orig(...args)
-    }
-}
-
 // MediaPipe face landmark indices
 const LEFT_EYE_INNER = 133
 const RIGHT_EYE_INNER = 362
@@ -107,12 +84,6 @@ function isLookingAtCamera(landmarks: { x: number; y: number; z: number }[]): bo
         irisOffset = (leftOff + rightOff) / 2
     }
 
-    // Debug log ~2% of frames so you can calibrate thresholds
-    if (Math.random() < 0.02) {
-        console.log(`[gaze] yaw:${yawRatio.toFixed(3)} pitch:${pitchRatio.toFixed(3)} iris:${irisOffset.toFixed(3)}`)
-    }
-
-    // Relaxed thresholds — tune based on debug output
     return yawRatio < 0.18 && pitchRatio < 0.45 && (irisOffset === 0 || irisOffset < 0.35)
 }
 
