@@ -2,7 +2,6 @@
 
 import { useState, useRef, useEffect } from "react"
 import { Check, Clapperboard, FileText, Loader2, AlertTriangle } from "lucide-react"
-import { Card, CardContent } from "@/components/ui/card"
 import { StudioShell } from "@/components/studio/studio-shell"
 import { VerdictResults } from "@/components/verdict/verdict-results"
 import { EstimateModal } from "@/components/estimate-modal"
@@ -12,7 +11,7 @@ import { ANALYSIS_SESSION_KEY, RESULT_SESSION_KEY, CONTEXT_SESSION_KEY } from "@
 
 // ─── Input limits ─────────────────────────────────────────────────────────────
 
-const MAX_VIDEO_BYTES = 50 * 1024 * 1024            // 50 MB
+const MAX_VIDEO_BYTES = 200 * 1024 * 1024           // 200 MB
 const MAX_VIDEO_DURATION_SEC = 5 * 60               // 5 minutes
 const MAX_CONTEXT_CHARS = 5000
 const MAX_PDF_BYTES = 5 * 1024 * 1024               // 5 MB
@@ -137,11 +136,12 @@ function AnalyzingIndicator({ progress }: { progress: ProgressState }) {
 
 // ─── Two-step upload wizard ───────────────────────────────────────────────────
 
-function UploadZone({ onSubmit, isLoading, state, progress }: {
+function UploadZone({ onSubmit, isLoading, state, progress, errorMessage }: {
   onSubmit: (video: File, contextText: string, contextPdf: File | null) => void
   isLoading: boolean
   state: State
   progress: ProgressState
+  errorMessage?: string | null
 }) {
   const [step, setStep] = useState<1 | 2>(1)
   const [contextText, setContextText] = useState("")
@@ -181,9 +181,16 @@ function UploadZone({ onSubmit, isLoading, state, progress }: {
     )
   }
 
-  const statusBanner = state === "error"
-    ? <p className="text-sm text-destructive text-center">Something went wrong — try again</p>
-    : null
+  const statusBanner = state === "error" && errorMessage
+    ? (
+      <div className="rounded-md border border-destructive/50 bg-destructive/10 px-4 py-3 flex items-start gap-3">
+        <AlertTriangle className="size-4 text-destructive shrink-0 mt-0.5" />
+        <p className="text-sm text-destructive font-medium">{errorMessage}</p>
+      </div>
+    )
+    : state === "error"
+      ? <p className="text-sm text-destructive text-center">Something went wrong — try again</p>
+      : null
 
   // ── Step 1: Context ──
   if (step === 1) {
@@ -305,7 +312,7 @@ function UploadZone({ onSubmit, isLoading, state, progress }: {
           <p className="font-display text-2xl uppercase tracking-wide text-foreground">
             Drop your pitch reel
           </p>
-          <p className="text-sm text-muted-foreground">MP4, WebM, MOV · max 50MB · up to 5 min</p>
+          <p className="text-sm text-muted-foreground">MP4, WebM, MOV · max 200MB · up to 5 min</p>
         </div>
       </div>
     </div>
@@ -424,22 +431,27 @@ export default function Home() {
   async function handleSubmit(file: File, contextText: string, contextPdf: File | null) {
     if (tokens.total >= tokenLimit) {
       setError(`Token limit reached (${Math.round(tokens.total / 1000)}k / ${Math.round(tokenLimit / 1000)}k). Raise the limit to continue.`)
+      setState("error")
       return
     }
 
     setError(null)
+    setState("idle")
 
     // ── 1. Hard input checks (file size, duration, context size) ──────────
     if (file.size > MAX_VIDEO_BYTES) {
       setError(`Video too large (${(file.size / (1024 * 1024)).toFixed(1)} MB). Max is ${MAX_VIDEO_BYTES / (1024 * 1024)} MB.`)
+      setState("error")
       return
     }
     if (contextText.length > MAX_CONTEXT_CHARS) {
       setError(`Context too long (${contextText.length} chars). Max is ${MAX_CONTEXT_CHARS}.`)
+      setState("error")
       return
     }
     if (contextPdf && contextPdf.size > MAX_PDF_BYTES) {
       setError(`Context PDF too large. Max is ${MAX_PDF_BYTES / (1024 * 1024)} MB.`)
+      setState("error")
       return
     }
 
@@ -449,10 +461,12 @@ export default function Home() {
       durationSec = await readVideoDuration(file)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not read video file")
+      setState("error")
       return
     }
     if (durationSec > MAX_VIDEO_DURATION_SEC) {
       setError(`Video too long (${Math.round(durationSec)}s). Max is ${MAX_VIDEO_DURATION_SEC / 60} minutes.`)
+      setState("error")
       return
     }
 
@@ -583,17 +597,8 @@ export default function Home() {
 
           {state !== "done" && (
             <div className="max-w-2xl">
-              <UploadZone onSubmit={handleSubmit} isLoading={state === "analyzing"} state={state} progress={progress} />
+              <UploadZone onSubmit={handleSubmit} isLoading={state === "analyzing"} state={state} progress={progress} errorMessage={error} />
             </div>
-          )}
-
-          {state === "error" && error && (
-            <Card className="max-w-2xl border-destructive/50 bg-destructive/10">
-              <CardContent className="pt-4 flex gap-2">
-                <AlertTriangle className="size-4 text-destructive shrink-0 mt-0.5" />
-                <p className="text-sm text-destructive">{error}</p>
-              </CardContent>
-            </Card>
           )}
 
           {state === "done" && result && (
