@@ -135,9 +135,24 @@ export interface AnalyzeResponse {
   analysis: VideoAnalysis
   roles: RoleGroup[]
   consolidated: ConsolidatedFeedback
+  factCheck: FactCheckResult
 }
 
-// ─── Q&A session ──────────────────────────────────────────────────────────────
+// ─── Fact check ───────────────────────────────────────────────────────────────
+
+export type FactVerdict = "verified" | "partial" | "unverified" | "disputed"
+
+export interface FactClaim {
+  claim: string           // the specific claim extracted from the transcript
+  verdict: FactVerdict
+  explanation: string     // what was found
+  source?: string         // URL if available
+}
+
+export interface FactCheckResult {
+  claims: FactClaim[]
+  summary: string         // one sentence overall assessment
+}
 
 export interface QATurn {
   role: JudgeRole

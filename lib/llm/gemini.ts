@@ -6,7 +6,7 @@ import { join } from "path"
 import { randomUUID } from "crypto"
 import type {
   VideoAnalysis, PersonaFeedback, RoleGroup, ConsolidatedFeedback,
-  PersonaDef, JudgeRole, CriterionScore,
+  PersonaDef, JudgeRole, CriterionScore, FactCheckResult, FactClaim,
 } from "@/lib/types"
 import {
   INVESTOR_PERSONAS, CFO_PERSONAS, CTO_PERSONAS, COACH_PERSONAS,
@@ -123,9 +123,20 @@ export async function analyzeVideo(videoBuffer: Buffer, mimeType: string): Promi
 
 // ─── Step 2: Get feedback from a single persona ───────────────────────────────
 
+function buildFactCheckContext(factCheck: FactCheckResult): string {
+  if (factCheck.claims.length === 0) return ""
+  const lines = factCheck.claims.map(c =>
+    `- "${c.claim}" → ${c.verdict.toUpperCase()}${c.explanation ? `: ${c.explanation}` : ""}`
+  )
+  return `\nFACT CHECK RESULTS (verified against live sources — use this to inform your feedback):
+${lines.join("\n")}
+Overall: ${factCheck.summary}\n`
+}
+
 async function getPersonaFeedback(
   persona: PersonaDef | { id: string; name: string; emoji: string; role: JudgeRole },
   analysis: VideoAnalysis,
+  factCheck: FactCheckResult,
   extraContext?: string
 ): Promise<PersonaFeedback> {
   const model = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite" })
@@ -137,6 +148,15 @@ async function getPersonaFeedback(
     const fn = PERSONA_PROMPTS[persona.id]
     if (!fn) throw new Error(`No prompt for persona: ${persona.id}`)
     prompt = fn(analysis)
+  }
+
+  // Inject fact check context before the return instruction
+  const factCheckContext = buildFactCheckContext(factCheck)
+  if (factCheckContext) {
+    prompt = prompt.replace(
+      /Return a JSON object/,
+      `${factCheckContext}\nReturn a JSON object`
+    )
   }
 
   const result = await model.generateContent(prompt)
@@ -161,7 +181,11 @@ async function getPersonaFeedback(
 
 // ─── Step 3: Build all role groups ───────────────────────────────────────────
 
-export async function buildRoleGroups(analysis: VideoAnalysis): Promise<RoleGroup[]> {
+export async function buildRoleGroups(
+  analysis: VideoAnalysis,
+  factCheck: FactCheckResult,
+  onProgress?: (name: string, done: number, total: number) => void
+): Promise<RoleGroup[]> {
   const groups: { role: JudgeRole; personas: (PersonaDef | { id: string; name: string; emoji: string; role: JudgeRole })[] }[] = [
     { role: "investor", personas: INVESTOR_PERSONAS },
     { role: "cfo", personas: CFO_PERSONAS },
@@ -183,10 +207,18 @@ export async function buildRoleGroups(analysis: VideoAnalysis): Promise<RoleGrou
     groups.splice(2, 0, { role: "cto", personas: CTO_PERSONAS })
   }
 
-  // Run all personas in parallel
+  // Run all personas in parallel, calling onProgress after each
   const allPersonas = groups.flatMap(g => g.personas.map(p => ({ ...p, role: g.role as JudgeRole })))
+  const total = allPersonas.length
+  let done = 0
+
   const allFeedback = await Promise.all(
-    allPersonas.map(p => getPersonaFeedback(p, analysis))
+    allPersonas.map(async p => {
+      const result = await getPersonaFeedback(p, analysis, factCheck)
+      done++
+      onProgress?.(p.name, done, total)
+      return result
+    })
   )
 
   // Group results by role
@@ -243,4 +275,98 @@ Rules:
   const result = await model.generateContent(prompt)
   const text = result.response.text().trim()
   return JSON.parse(text) as ConsolidatedFeedback
+}
+
+// ─── Step 5: Fact check with Google Search grounding ─────────────────────────
+
+export async function factCheckTranscript(transcript: string): Promise<FactCheckResult> {
+  // Step 5a: Extract verifiable claims from transcript (no search needed)
+  const extractModel = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite" })
+
+  const extractResult = await extractModel.generateContent(`
+You are a fact-checking analyst. Extract all specific, verifiable factual claims from this pitch transcript.
+
+Focus on:
+- Market size numbers (e.g. "$46 billion market")
+- Statistics and percentages
+- Competitor or industry references
+- Technical claims about the product
+- Claims about customer traction or validation
+- Investment ask and return projections
+
+Ignore opinions, vague statements, and unverifiable personal claims.
+
+TRANSCRIPT:
+${transcript}
+
+Return a JSON array of claim strings. Maximum 6 claims. Pick the most important and specific ones.
+Example: ["Americans spend $46 billion on fishing equipment each year", "30 billion of that is spent on fishing lures alone"]
+Return only valid JSON array, no markdown fences.`)
+
+  const claimsText = extractResult.response.text().trim()
+  const claims: string[] = JSON.parse(claimsText)
+
+  if (claims.length === 0) {
+    return {
+      claims: [],
+      summary: "No specific verifiable claims were found in this pitch.",
+    }
+  }
+
+  // Step 5b: Verify each claim with Google Search grounding
+  const groundedModel = genAI.getGenerativeModel({
+    model: "gemini-3.1-flash-lite",
+    tools: [{ googleSearch: {} } as never],
+  })
+
+  const verifyPrompt = `You are a fact-checker. Verify each of these claims using Google Search.
+
+CLAIMS TO VERIFY:
+${claims.map((c, i) => `${i + 1}. "${c}"`).join("\n")}
+
+For each claim, search for evidence and return a JSON array:
+[
+  {
+    "claim": "<exact claim text>",
+    "verdict": "verified" | "partial" | "unverified" | "disputed",
+    "explanation": "<one sentence: what you found, with specific numbers or sources if available>",
+    "source": "<URL of the most relevant source, or null>"
+  }
+]
+
+Verdict definitions:
+- verified: claim is accurate based on search results
+- partial: claim is roughly correct but numbers or details differ
+- unverified: no reliable source found to confirm or deny
+- disputed: search results contradict the claim
+
+Return only valid JSON array, no markdown fences.`
+
+  const verifyResult = await groundedModel.generateContent(verifyPrompt)
+  const verifyText = verifyResult.response.text().trim()
+
+  let verifiedClaims: FactClaim[]
+  try {
+    verifiedClaims = JSON.parse(verifyText)
+  } catch {
+    // If grounding returns non-JSON, build basic unverified results
+    verifiedClaims = claims.map(c => ({
+      claim: c,
+      verdict: "unverified" as const,
+      explanation: "Could not verify at this time.",
+    }))
+  }
+
+  // Summary
+  const verified = verifiedClaims.filter(c => c.verdict === "verified").length
+  const disputed = verifiedClaims.filter(c => c.verdict === "disputed").length
+  const total = verifiedClaims.length
+
+  const summary = disputed > 0
+    ? `${disputed} of ${total} claims appear to be disputed or inaccurate — review before pitching.`
+    : verified === total
+      ? `All ${total} verifiable claims checked out against current sources.`
+      : `${verified} of ${total} claims verified; ${total - verified} could not be confirmed.`
+
+  return { claims: verifiedClaims, summary }
 }

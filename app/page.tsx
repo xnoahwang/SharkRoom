@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type {
-  AnalyzeResponse, RoleGroup, PersonaFeedback, FeedbackItem, JudgeRole,
+  AnalyzeResponse, RoleGroup, PersonaFeedback, FeedbackItem, JudgeRole, FactClaim,
 } from "@/lib/types"
 import { ROLE_CONFIG, ANALYSIS_SESSION_KEY } from "@/lib/types"
 import { QAPanel } from "@/components/qa-panel"
@@ -33,55 +33,50 @@ function scoreColor(score: number) {
 
 // ─── Progress timer ───────────────────────────────────────────────────────────
 
-const ESTIMATED_DURATION = 75
+// ─── Progress indicator ───────────────────────────────────────────────────────
 
-function AnalyzingIndicator() {
+interface ProgressState {
+  label: string
+  pct: number
+}
+
+function AnalyzingIndicator({ progress }: { progress: ProgressState }) {
   const [elapsed, setElapsed] = useState(0)
   useEffect(() => {
     const id = setInterval(() => setElapsed(s => s + 1), 1000)
     return () => clearInterval(id)
   }, [])
-
-  const pct = Math.round(Math.min((elapsed / ESTIMATED_DURATION) * 100, 95))
   const mins = Math.floor(elapsed / 60)
   const secs = elapsed % 60
   const timeStr = mins > 0 ? `${mins}m ${secs.toString().padStart(2, "0")}s` : `${secs}s`
 
-  const steps = [
-    { label: "Uploading video", threshold: 0 },
-    { label: "Processing with Gemini", threshold: 15 },
-    { label: "Analyzing content", threshold: 30 },
-    { label: "Getting judge feedback", threshold: 50 },
-    { label: "Consolidating results", threshold: 70 },
-  ]
-  const currentStep = [...steps].reverse().find(s => elapsed >= s.threshold)!
-
   return (
-    <div className="space-y-4 py-2">
+    <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="text-xl animate-spin" style={{ animationDuration: "2s" }}>⚙️</span>
-          <span className="text-sm font-medium">{currentStep.label}…</span>
+          <span className="text-sm font-medium">{progress.label}</span>
         </div>
         <span className="text-sm tabular-nums text-muted-foreground">{timeStr}</span>
       </div>
       <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
         <div
-          className="h-full bg-primary rounded-full transition-all duration-1000 ease-linear"
-          style={{ width: `${pct}%` }}
+          className="h-full bg-primary rounded-full transition-all duration-500 ease-out"
+          style={{ width: `${progress.pct}%` }}
         />
       </div>
-      <p className="text-xs text-muted-foreground text-right">{pct}%</p>
+      <p className="text-xs text-muted-foreground text-right">{progress.pct}%</p>
     </div>
   )
 }
 
 // ─── Upload zone ──────────────────────────────────────────────────────────────
 
-function UploadZone({ onFile, isLoading, state }: {
+function UploadZone({ onFile, isLoading, state, progress }: {
   onFile: (f: File) => void
   isLoading: boolean
   state: State
+  progress: ProgressState
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -98,7 +93,7 @@ function UploadZone({ onFile, isLoading, state }: {
           <p className="font-medium text-lg">Analyzing your pitch…</p>
           <p className="text-sm text-muted-foreground mt-1">Sit tight — judges are reviewing your video</p>
         </div>
-        <AnalyzingIndicator />
+        <AnalyzingIndicator progress={progress} />
       </div>
     )
   }
@@ -127,6 +122,82 @@ function UploadZone({ onFile, isLoading, state }: {
         <div className="text-4xl">🎬</div>
         <p className="font-medium">{statusText}</p>
         <p className="text-sm text-muted-foreground">MP4, WebM, MOV · max 200MB</p>
+      </div>
+    </div>
+  )
+}
+
+// ─── Fact check view ─────────────────────────────────────────────────────────
+
+function verdictStyle(verdict: FactClaim["verdict"]) {
+  return {
+    verified: { bg: "bg-green-50 border-green-200", badge: "bg-green-100 text-green-800", icon: "✓" },
+    partial: { bg: "bg-yellow-50 border-yellow-200", badge: "bg-yellow-100 text-yellow-800", icon: "~" },
+    unverified: { bg: "bg-gray-50 border-gray-200", badge: "bg-gray-100 text-gray-700", icon: "?" },
+    disputed: { bg: "bg-red-50 border-red-200", badge: "bg-red-100 text-red-800", icon: "✗" },
+  }[verdict]
+}
+
+function FactCheckView({ data }: { data: AnalyzeResponse["factCheck"] }) {
+  if (data.claims.length === 0) {
+    return (
+      <Card>
+        <CardContent className="pt-4 pb-4">
+          <p className="text-sm text-muted-foreground">{data.summary}</p>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  const counts = {
+    verified: data.claims.filter(c => c.verdict === "verified").length,
+    partial: data.claims.filter(c => c.verdict === "partial").length,
+    unverified: data.claims.filter(c => c.verdict === "unverified").length,
+    disputed: data.claims.filter(c => c.verdict === "disputed").length,
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Summary banner */}
+      <Card className={counts.disputed > 0 ? "border-red-200 bg-red-50" : "border-green-200 bg-green-50"}>
+        <CardContent className="pt-4 pb-4 flex items-center gap-4">
+          <span className="text-2xl">{counts.disputed > 0 ? "⚠️" : "✅"}</span>
+          <div className="flex-1">
+            <p className="text-sm font-medium">{data.summary}</p>
+          </div>
+          <div className="flex gap-2 shrink-0">
+            {counts.verified > 0 && <span className="text-xs px-2 py-1 rounded-full bg-green-100 text-green-800">✓ {counts.verified} verified</span>}
+            {counts.partial > 0 && <span className="text-xs px-2 py-1 rounded-full bg-yellow-100 text-yellow-800">~ {counts.partial} partial</span>}
+            {counts.disputed > 0 && <span className="text-xs px-2 py-1 rounded-full bg-red-100 text-red-800">✗ {counts.disputed} disputed</span>}
+            {counts.unverified > 0 && <span className="text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-700">? {counts.unverified} unverified</span>}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Individual claims */}
+      <div className="space-y-2">
+        {data.claims.map((claim, i) => {
+          const style = verdictStyle(claim.verdict)
+          return (
+            <div key={i} className={`rounded-lg border p-3 ${style.bg}`}>
+              <div className="flex items-start gap-3">
+                <span className={`text-xs font-bold px-1.5 py-0.5 rounded shrink-0 mt-0.5 ${style.badge}`}>
+                  {style.icon} {claim.verdict}
+                </span>
+                <div className="space-y-1 min-w-0">
+                  <p className="text-sm font-medium">&ldquo;{claim.claim}&rdquo;</p>
+                  <p className="text-xs text-muted-foreground">{claim.explanation}</p>
+                  {claim.source && (
+                    <a href={claim.source} target="_blank" rel="noopener noreferrer"
+                      className="text-xs text-primary hover:underline truncate block">
+                      {claim.source}
+                    </a>
+                  )}
+                </div>
+              </div>
+            </div>
+          )
+        })}
       </div>
     </div>
   )
@@ -260,11 +331,9 @@ function ConsolidatedView({ data }: { data: AnalyzeResponse["consolidated"] }) {
           <div className="space-y-2">
             {weaknesses.map((item, i) => (
               <div key={i} className={`rounded-lg border p-3 ${priorityColor(item.priority)}`}>
-                <div className="flex items-start justify-between gap-3">
-                  <p className="text-sm">{item.point}</p>
-                  <div className="flex gap-1 shrink-0 flex-wrap justify-end">
-                    {item.raised_by.map(j => (
-                      <span key={j} className="text-xs px-1.5 py-0.5 rounded bg-white/60 border border-current/20">{j}</span>
+                <div className="space-y-2"><p className="text-sm">{item.point}</p><div className="flex gap-1 flex-wrap">
+                    {item.raised_by.map((j, ji) => (
+                      <span key={`${j}-${ji}`} className="text-xs px-1.5 py-0.5 rounded bg-white/60 border border-current/20">{j}</span>
                     ))}
                   </div>
                 </div>
@@ -280,11 +349,9 @@ function ConsolidatedView({ data }: { data: AnalyzeResponse["consolidated"] }) {
           <div className="space-y-2">
             {strengths.map((item, i) => (
               <div key={i} className={`rounded-lg border p-3 ${priorityColor(item.priority)}`}>
-                <div className="flex items-start justify-between gap-3">
-                  <p className="text-sm">{item.point}</p>
-                  <div className="flex gap-1 shrink-0 flex-wrap justify-end">
-                    {item.raised_by.map(j => (
-                      <span key={j} className="text-xs px-1.5 py-0.5 rounded bg-white/60 border border-current/20">{j}</span>
+                <div className="space-y-2"><p className="text-sm">{item.point}</p><div className="flex gap-1 flex-wrap">
+                    {item.raised_by.map((j, ji) => (
+                      <span key={`${j}-${ji}`} className="text-xs px-1.5 py-0.5 rounded bg-white/60 border border-current/20">{j}</span>
                     ))}
                   </div>
                 </div>
@@ -300,7 +367,7 @@ function ConsolidatedView({ data }: { data: AnalyzeResponse["consolidated"] }) {
 // ─── Results ──────────────────────────────────────────────────────────────────
 
 function Results({ data, videoUrl }: { data: AnalyzeResponse; videoUrl: string }) {
-  const { analysis, roles, consolidated } = data
+  const { analysis, roles, consolidated, factCheck } = data
 
   useEffect(() => {
     sessionStorage.setItem(ANALYSIS_SESSION_KEY, JSON.stringify(analysis))
@@ -346,6 +413,7 @@ function Results({ data, videoUrl }: { data: AnalyzeResponse; videoUrl: string }
           <Tabs defaultValue="summary">
             <TabsList className="w-full flex-wrap h-auto gap-1">
               <TabsTrigger value="summary" className="flex-1">📋 Summary</TabsTrigger>
+              <TabsTrigger value="factcheck" className="flex-1">🔍 Fact Check</TabsTrigger>
               {roles.map(g => (
                 <TabsTrigger key={g.role} value={g.role} className="flex-1">
                   {ROLE_CONFIG[g.role].emoji} {ROLE_CONFIG[g.role].label}
@@ -356,6 +424,10 @@ function Results({ data, videoUrl }: { data: AnalyzeResponse; videoUrl: string }
 
             <TabsContent value="summary" className="mt-4">
               <ConsolidatedView data={consolidated} />
+            </TabsContent>
+
+            <TabsContent value="factcheck" className="mt-4">
+              <FactCheckView data={factCheck} />
             </TabsContent>
 
             {roles.map(g => (
@@ -382,6 +454,7 @@ export default function Home() {
   const [result, setResult] = useState<AnalyzeResponse | null>(null)
   const [videoUrl, setVideoUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [progress, setProgress] = useState<ProgressState>({ label: "Uploading video…", pct: 5 })
 
   async function handleFile(file: File) {
     if (videoUrl) URL.revokeObjectURL(videoUrl)
@@ -389,16 +462,40 @@ export default function Home() {
     setResult(null)
     setVideoUrl(URL.createObjectURL(file))
     setState("analyzing")
+    setProgress({ label: "Uploading video…", pct: 5 })
 
     const formData = new FormData()
     formData.append("video", file)
 
     try {
       const res = await fetch("/api/analyze", { method: "POST", body: formData })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error ?? "Unknown error")
-      setResult(data)
-      setState("done")
+      if (!res.ok || !res.body) throw new Error("Request failed")
+
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let buf = ""
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buf += decoder.decode(value, { stream: true })
+        const lines = buf.split("\n")
+        buf = lines.pop() ?? ""
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue
+          const json = line.slice(6).trim()
+          if (!json) continue
+          const event = JSON.parse(json)
+          if (event.type === "progress") {
+            setProgress({ label: event.label, pct: event.pct })
+          } else if (event.type === "done") {
+            setResult(event.data)
+            setState("done")
+          } else if (event.type === "error") {
+            throw new Error(event.message)
+          }
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong")
       setState("error")
@@ -418,7 +515,7 @@ export default function Home() {
         <Separator />
 
         {state !== "done" && (
-          <UploadZone onFile={handleFile} isLoading={state === "analyzing"} state={state} />
+          <UploadZone onFile={handleFile} isLoading={state === "analyzing"} state={state} progress={progress} />
         )}
 
         {state === "error" && error && (
