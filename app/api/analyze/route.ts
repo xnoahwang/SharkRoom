@@ -35,8 +35,16 @@ export async function POST(req: NextRequest) {
         return new Response(sseEvent({ type: "error", message: `Unsupported file type: ${file.type}` }), { status: 400, headers: { "Content-Type": "text/event-stream" } })
     }
 
-    if (file.size > 200 * 1024 * 1024) {
-        return new Response(sseEvent({ type: "error", message: "File too large. Max 200MB." }), { status: 400, headers: { "Content-Type": "text/event-stream" } })
+    if (file.size > 50 * 1024 * 1024) {
+        return new Response(sseEvent({ type: "error", message: "File too large. Max 50MB." }), { status: 400, headers: { "Content-Type": "text/event-stream" } })
+    }
+
+    // Defense-in-depth: cap context size on the server too
+    if (contextText.length > 5000) {
+        return new Response(sseEvent({ type: "error", message: "Context exceeds 5,000 character limit." }), { status: 400, headers: { "Content-Type": "text/event-stream" } })
+    }
+    if (contextPdf && contextPdf.size > 5 * 1024 * 1024) {
+        return new Response(sseEvent({ type: "error", message: "Context PDF too large. Max 5MB." }), { status: 400, headers: { "Content-Type": "text/event-stream" } })
     }
 
     const buffer = Buffer.from(await file.arrayBuffer())

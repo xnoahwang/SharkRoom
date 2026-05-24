@@ -5,8 +5,17 @@ import { Check, Clapperboard, FileText, Loader2, AlertTriangle } from "lucide-re
 import { Card, CardContent } from "@/components/ui/card"
 import { StudioShell } from "@/components/studio/studio-shell"
 import { VerdictResults } from "@/components/verdict/verdict-results"
+import { EstimateModal } from "@/components/estimate-modal"
+import { estimateAnalysisTokens, type TokenEstimate } from "@/lib/estimate-tokens"
 import type { AnalyzeResponse } from "@/lib/types"
 import { ANALYSIS_SESSION_KEY, RESULT_SESSION_KEY, CONTEXT_SESSION_KEY } from "@/lib/types"
+
+// ─── Input limits ─────────────────────────────────────────────────────────────
+
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024            // 50 MB
+const MAX_VIDEO_DURATION_SEC = 5 * 60               // 5 minutes
+const MAX_CONTEXT_CHARS = 5000
+const MAX_PDF_BYTES = 5 * 1024 * 1024               // 5 MB
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -196,10 +205,15 @@ function UploadZone({ onSubmit, isLoading, state, progress }: {
 
         <textarea
           value={contextText}
-          onChange={e => handleContextChange(e.target.value)}
+          onChange={e => handleContextChange(e.target.value.slice(0, MAX_CONTEXT_CHARS))}
           placeholder="e.g. This is a healthcare startup competition. Judges will evaluate on clinical viability, regulatory pathway, and patient impact..."
           className="w-full h-32 text-sm border border-border rounded-md p-3 resize-none focus:outline-none focus:ring-1 focus:ring-primary bg-card/60"
         />
+        <div className="flex justify-end">
+          <span className={`text-xs tabular-nums ${contextText.length >= MAX_CONTEXT_CHARS ? "text-destructive" : "text-muted-foreground"}`}>
+            {contextText.length} / {MAX_CONTEXT_CHARS}
+          </span>
+        </div>
 
         <div className="flex items-center gap-3">
           <button
@@ -219,7 +233,15 @@ function UploadZone({ onSubmit, isLoading, state, progress }: {
             type="file"
             accept="application/pdf"
             className="hidden"
-            onChange={e => { const f = e.target.files?.[0]; if (f) setContextPdf(f) }}
+            onChange={e => {
+              const f = e.target.files?.[0]
+              if (!f) return
+              if (f.size > MAX_PDF_BYTES) {
+                alert(`PDF too large. Max ${Math.round(MAX_PDF_BYTES / (1024 * 1024))}MB.`)
+                return
+              }
+              setContextPdf(f)
+            }}
           />
         </div>
 
@@ -283,14 +305,50 @@ function UploadZone({ onSubmit, isLoading, state, progress }: {
           <p className="font-display text-2xl uppercase tracking-wide text-foreground">
             Drop your pitch reel
           </p>
-          <p className="text-sm text-muted-foreground">MP4, WebM, MOV · max 200MB</p>
+          <p className="text-sm text-muted-foreground">MP4, WebM, MOV · max 50MB · up to 5 min</p>
         </div>
       </div>
     </div>
   )
 }
 
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+async function readVideoDuration(file: File): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const video = document.createElement("video")
+    video.preload = "metadata"
+    video.src = url
+
+    const cleanup = () => URL.revokeObjectURL(url)
+
+    video.onloadedmetadata = () => {
+      const duration = video.duration
+      cleanup()
+      if (Number.isFinite(duration) && duration > 0) {
+        resolve(duration)
+      } else {
+        reject(new Error("Could not read video duration"))
+      }
+    }
+    video.onerror = () => {
+      cleanup()
+      reject(new Error("Video file is invalid or unsupported"))
+    }
+  })
+}
+
 // ─── Main page ────────────────────────────────────────────────────────────────
+
+interface PendingSubmission {
+  file: File
+  contextText: string
+  contextPdf: File | null
+  videoDurationSec: number
+}
+
+type ModalState = "idle" | "checking" | "ready" | "blocked" | "error"
 
 export default function Home() {
   const [state, setState] = useState<State>("idle")
@@ -302,6 +360,13 @@ export default function Home() {
   const [tokens, setTokens] = useState<TokenUsage>({ input: 0, output: 0, total: 0 })
   const [tokenLimit, setTokenLimit] = useState(100_000)
   const [storageReady, setStorageReady] = useState(false)
+
+  // Estimate modal state
+  const [pending, setPending] = useState<PendingSubmission | null>(null)
+  const [modalState, setModalState] = useState<ModalState>("idle")
+  const [modalEstimate, setModalEstimate] = useState<TokenEstimate | null>(null)
+  const [modalReason, setModalReason] = useState<string | undefined>()
+  const [modalErrorMessage, setModalErrorMessage] = useState<string | undefined>()
 
   useEffect(() => {
     try {
@@ -361,6 +426,89 @@ export default function Home() {
       setError(`Token limit reached (${Math.round(tokens.total / 1000)}k / ${Math.round(tokenLimit / 1000)}k). Raise the limit to continue.`)
       return
     }
+
+    setError(null)
+
+    // ── 1. Hard input checks (file size, duration, context size) ──────────
+    if (file.size > MAX_VIDEO_BYTES) {
+      setError(`Video too large (${(file.size / (1024 * 1024)).toFixed(1)} MB). Max is ${MAX_VIDEO_BYTES / (1024 * 1024)} MB.`)
+      return
+    }
+    if (contextText.length > MAX_CONTEXT_CHARS) {
+      setError(`Context too long (${contextText.length} chars). Max is ${MAX_CONTEXT_CHARS}.`)
+      return
+    }
+    if (contextPdf && contextPdf.size > MAX_PDF_BYTES) {
+      setError(`Context PDF too large. Max is ${MAX_PDF_BYTES / (1024 * 1024)} MB.`)
+      return
+    }
+
+    // ── 2. Read video duration before doing anything expensive ────────────
+    let durationSec: number
+    try {
+      durationSec = await readVideoDuration(file)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not read video file")
+      return
+    }
+    if (durationSec > MAX_VIDEO_DURATION_SEC) {
+      setError(`Video too long (${Math.round(durationSec)}s). Max is ${MAX_VIDEO_DURATION_SEC / 60} minutes.`)
+      return
+    }
+
+    // ── 3. Open the modal in "checking" state and run pre-screen + estimate ──
+    setPending({ file, contextText, contextPdf, videoDurationSec: durationSec })
+    setModalState("checking")
+    setModalEstimate(null)
+    setModalReason(undefined)
+    setModalErrorMessage(undefined)
+
+    try {
+      // Pre-screen context for hate speech / off-topic / prompt injection
+      if (contextText.trim().length > 0) {
+        const res = await fetch("/api/prescreen", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ context: contextText.trim() }),
+        })
+        const data = await res.json() as { ok: boolean; reason?: string; tokens?: TokenUsage }
+        if (data.tokens) addTokens(data.tokens)
+        if (!data.ok) {
+          setModalState("blocked")
+          setModalReason(data.reason ?? "Context could not be validated.")
+          return
+        }
+      }
+
+      // Compute token estimate
+      const contextLen = contextText.trim().length + (contextPdf ? Math.round(contextPdf.size / 4) : 0)
+      const estimate = estimateAnalysisTokens({
+        videoDurationSec: durationSec,
+        contextLength: contextLen,
+        hasContextPdf: !!contextPdf,
+        isTechProduct: true, // unknown until analysis runs — assume yes for safer (higher) estimate
+      })
+      setModalEstimate(estimate)
+      setModalState("ready")
+    } catch (err) {
+      setModalState("error")
+      setModalErrorMessage(err instanceof Error ? err.message : "Validation failed")
+    }
+  }
+
+  function handleCancelModal() {
+    setPending(null)
+    setModalState("idle")
+    setModalEstimate(null)
+  }
+
+  async function handleConfirmAnalysis() {
+    if (!pending) return
+    const { file, contextText, contextPdf } = pending
+    setPending(null)
+    setModalState("idle")
+    setModalEstimate(null)
+
     if (videoUrl) URL.revokeObjectURL(videoUrl)
     setError(null)
     setResult(null)
@@ -454,6 +602,20 @@ export default function Home() {
           )}
         </div>
       </main>
+
+      <EstimateModal
+        open={modalState !== "idle"}
+        state={modalState}
+        estimate={modalEstimate}
+        used={tokens.total}
+        limit={tokenLimit}
+        blockReason={modalReason}
+        errorMessage={modalErrorMessage}
+        videoDurationSec={pending?.videoDurationSec}
+        contextChars={pending?.contextText.trim().length}
+        onCancel={handleCancelModal}
+        onConfirm={handleConfirmAnalysis}
+      />
     </StudioShell>
   )
 }
