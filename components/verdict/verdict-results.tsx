@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useRef, useEffect } from "react"
+import React, { useState, useRef, useEffect } from "react"
 import {
   ChevronDown,
   ChevronUp,
@@ -319,22 +319,37 @@ function CriteriaSourceInfo({ personaId, role }: { personaId: string; role: stri
     CRITERIA_SOURCES[personaId] ?? ROLE_CRITERIA_SOURCES[role]
   if (!source) return null
 
+  const [visible, setVisible] = React.useState(false)
+  const [pos, setPos] = React.useState({ top: 0, left: 0 })
+  const btnRef = React.useRef<HTMLButtonElement>(null)
+
+  function show() {
+    if (btnRef.current) {
+      const r = btnRef.current.getBoundingClientRect()
+      setPos({ top: r.bottom + 8, left: Math.min(r.left, window.innerWidth - 320) })
+    }
+    setVisible(true)
+  }
+
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <button
-            type="button"
-            className="inline-flex items-center justify-center rounded-full p-1 text-muted-foreground hover:text-primary transition-colors"
-            aria-label="Where these criteria came from"
-          />
-        }
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        onMouseEnter={show}
+        onMouseLeave={() => setVisible(false)}
+        className="inline-flex items-center justify-center rounded-full p-1 text-muted-foreground hover:text-primary transition-colors"
+        aria-label="Where these criteria came from"
       >
         <Info className="size-3.5" />
-      </TooltipTrigger>
-      <TooltipContent>
-        <div className="space-y-2">
-          <p className="text-xs font-semibold text-foreground">{source.framework}</p>
+      </button>
+
+      {visible && (
+        <div
+          className="fixed z-[200] max-w-xs w-72 rounded-md border border-border/60 bg-popover px-3 py-3 text-xs text-popover-foreground shadow-xl space-y-2 pointer-events-none"
+          style={{ top: pos.top, left: pos.left }}
+        >
+          <p className="font-semibold text-foreground">{source.framework}</p>
           {source.note && (
             <p className="text-[11px] text-muted-foreground italic leading-relaxed">{source.note}</p>
           )}
@@ -347,8 +362,8 @@ function CriteriaSourceInfo({ personaId, role }: { personaId: string; role: stri
             ))}
           </ul>
         </div>
-      </TooltipContent>
-    </Tooltip>
+      )}
+    </>
   )
 }
 

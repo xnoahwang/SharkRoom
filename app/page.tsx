@@ -45,7 +45,7 @@ function TokenBadge({ tokens, limit, onLimitChange }: {
   }
 
   return (
-    <div className="fixed top-3 right-3 z-50 flex flex-col items-end gap-1.5">
+    <div className="fixed top-3 right-3 z-40 flex flex-col items-end gap-1.5">
       <div className={`flex items-center gap-2 border rounded-sm px-3 py-1.5 text-xs font-mono tracking-wide shadow-lg backdrop-blur-sm
         ${overLimit
           ? "bg-red-950/80 border-red-500/50 text-red-300"
