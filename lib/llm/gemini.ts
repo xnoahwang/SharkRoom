@@ -227,13 +227,16 @@ CRITICAL INSTRUCTIONS:
 ${factCheckContext}
 ${persona.role === "end_user" ? buildCustomerVoiceContext(customerInsight) : ""}
 
+Score on a 1-10 scale where 5-7 is the expected baseline for an early-stage pitch.
+Default to that range unless concrete evidence justifies higher or lower. Be direct but constructive.
+
 Return a JSON object with exactly this structure:
 {
   "criteria": [
-    { "criterion": "<criterion name from the override context>", "score": <1-10>, "feedback": "<one specific sentence in your voice>" },
-    ...
+    { "criterion": "<criterion name from the override context>", "score": <1-10>, "feedback": "<one specific sentence in your voice>" }
   ],
-  "top_concern": "<your single biggest concern based on the override criteria>"
+  "top_concern": "<your single biggest concern based on the override criteria — frame as something to address>",
+  "tips_to_improve": ["<actionable tip 1 in your voice>", "<tip 2>", "<tip 3>"]
 }
 Return only valid JSON, no markdown fences.`
 
@@ -260,12 +263,30 @@ Return only valid JSON, no markdown fences.`
   const result = await model.generateContent(prompt)
   trackUsage(result.response.usageMetadata)
   const text = result.response.text().trim()
-  const parsed = JSON.parse(extractJSON(text))
 
-  const criteria = parsed.criteria as CriterionScore[]
-  const score = Math.round(
-    criteria.reduce((sum, c) => sum + c.score, 0) / criteria.length * 10
-  ) / 10
+  let parsed: { criteria: CriterionScore[]; top_concern: string; tips_to_improve?: string[] }
+  try {
+    parsed = JSON.parse(extractJSON(text))
+  } catch (err) {
+    // LLM returned malformed JSON. Don't crash the whole pipeline — return a degraded
+    // panel for this persona so the rest of the analysis still completes.
+    console.error(`[getPersonaFeedback] JSON parse failed for ${persona.name}:`, err)
+    return {
+      id: persona.id,
+      name: persona.name,
+      emoji: persona.emoji,
+      role: persona.role,
+      criteria: [],
+      top_concern: "Feedback unavailable — model returned an invalid response.",
+      score: 0,
+      tips_to_improve: [],
+    }
+  }
+
+  const criteria = (parsed.criteria ?? []) as CriterionScore[]
+  const score = criteria.length === 0
+    ? 0
+    : Math.round(criteria.reduce((sum, c) => sum + c.score, 0) / criteria.length * 10) / 10
 
   return {
     id: persona.id,
@@ -275,6 +296,7 @@ Return only valid JSON, no markdown fences.`
     criteria,
     top_concern: parsed.top_concern,
     score,
+    tips_to_improve: Array.isArray(parsed.tips_to_improve) ? parsed.tips_to_improve : [],
   }
 }
 

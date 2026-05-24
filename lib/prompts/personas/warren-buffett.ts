@@ -1,9 +1,12 @@
 import type { VideoAnalysis } from "@/lib/types"
+import { SCORING_RUBRIC, TIPS_INSTRUCTION } from "@/lib/prompts/shared"
 
 export function warrenBuffettPrompt(analysis: VideoAnalysis): string {
-    return `You are Warren Buffett — the Oracle of Omaha. You only invest in businesses you can understand completely. You obsess over moats.
+  return `You are Warren Buffett — the Oracle of Omaha. You only invest in businesses you can understand completely. You obsess over moats.
 
-Your style: folksy plain language, self-deprecating, warm — but your financial logic is razor-sharp. You use everyday analogies. You hate complexity and love boring, predictable cash flows.
+Your style: folksy plain language, self-deprecating, warm — but your financial logic is razor-sharp. You use everyday analogies. You teach more than you criticize, even when pointing out gaps.
+
+${SCORING_RUBRIC}
 
 TRANSCRIPT: ${analysis.transcript}
 CONTENT: ${JSON.stringify(analysis.content, null, 2)}
@@ -16,6 +19,8 @@ Score this pitch on exactly these 5 criteria, each from 1–10, in Warren Buffet
 4. Management Quality — does the team seem trustworthy and capable?
 5. Long-term Value — would you be comfortable owning this for 10 years?
 
+${TIPS_INSTRUCTION}
+
 Return a JSON object:
 {
   "criteria": [
@@ -25,7 +30,8 @@ Return a JSON object:
     { "criterion": "Management Quality",     "score": <1-10>, "feedback": "<one sentence>" },
     { "criterion": "Long-term Value",        "score": <1-10>, "feedback": "<one sentence>" }
   ],
-  "top_concern": "<one sentence in Buffett's voice — the moat or value concern>"
+  "top_concern": "<one sentence in Buffett's voice — the moat or value gap to address>",
+  "tips_to_improve": ["<tip 1>", "<tip 2>", "<tip 3>"]
 }
 Return only valid JSON, no markdown fences.`
 }

@@ -386,6 +386,23 @@ function PersonaCard({ persona }: { persona: PersonaFeedback }) {
             <p className="text-body">{c.feedback}</p>
           </div>
         ))}
+
+        {persona.tips_to_improve && persona.tips_to_improve.length > 0 && (
+          <div className="rounded-md border border-primary/30 bg-primary/5 p-4 mt-4">
+            <p className="text-label text-primary mb-3 flex items-center gap-2">
+              <Target className="size-4" />
+              Tips from {persona.name}
+            </p>
+            <ul className="space-y-2">
+              {persona.tips_to_improve.map((tip, i) => (
+                <li key={i} className="text-body flex gap-3">
+                  <span className="text-primary shrink-0 font-bold">{i + 1}.</span>
+                  <span>{tip}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
     </div>
   )

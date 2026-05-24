@@ -104,6 +104,7 @@ export interface PersonaFeedback {
   criteria: CriterionScore[]
   top_concern: string
   score: number       // average of criteria
+  tips_to_improve?: string[]  // 2-3 actionable tips in the persona's voice
 }
 
 // ─── Role group ───────────────────────────────────────────────────────────────
