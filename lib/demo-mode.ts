@@ -5,7 +5,8 @@ const DEMO_STEPS = [
   { step: "analyzing_video", label: "Analyzing video with Gemini…", pct: 15 },
   { step: "analyzed", label: "Video analyzed", pct: 30 },
   { step: "fact_checking", label: "Fact-checking claims with Google Search…", pct: 35 },
-  { step: "fact_checked", label: "Fact check complete — 3 claims verified", pct: 50 },
+  { step: "fact_checked", label: "Fact check complete — 3 claims verified", pct: 45 },
+  { step: "researched", label: "Community research — 3 segments with online signals", pct: 50 },
   { step: "judges", label: "Getting judge feedback…", pct: 55 },
   { step: "judge_feedback", label: "Mark Cuban reviewed…", pct: 62 },
   { step: "judge_feedback", label: "Barbara Corcoran reviewed…", pct: 68 },
@@ -42,6 +43,7 @@ export async function streamDemoAnalysis(
       roles: data.roles,
       consolidated: data.consolidated,
       factCheck: data.factCheck,
+      customerInsights: data.customerInsights ?? [],
       hasContext,
     },
   })

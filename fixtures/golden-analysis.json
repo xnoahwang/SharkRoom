@@ -53,6 +53,43 @@
     ],
     "summary": "2 of 3 external factual claims have numbers or details that differ from sources — worth double-checking."
   },
+  "customerInsights": [
+    {
+      "segment": "recreational freshwater anglers",
+      "summary": "Forum anglers often debate whether motorized lures justify the price versus proven soft plastics and crankbaits.",
+      "research_quality": "strong",
+      "pain_points": [
+        { "point": "Skepticism about battery-powered lures failing in water or dying mid-trip.", "source": "https://www.reddit.com/r/Fishing/comments/example1/" },
+        { "point": "Preference for proven $5–$8 lures over unproven gadgets.", "source": "https://www.reddit.com/r/bassfishing/comments/example2/" },
+        { "point": "Demand for on-water video proof before trying new tackle." }
+      ],
+      "quotes": [
+        { "text": "I'll stick to what catches fish — show me yours next to a Whopper Plopper.", "source": "https://www.reddit.com/r/bassfishing/comments/example2/", "source_label": "Reddit r/bassfishing" }
+      ]
+    },
+    {
+      "segment": "weekend bass fishermen",
+      "summary": "Weekend bass anglers compare new lures to staples like Zara Spook and chatterbaits; proof beats claims.",
+      "research_quality": "limited",
+      "pain_points": [
+        { "point": "Battery life and salt/freshwater durability are common worries.", "source": "https://www.tacklewarehouse.com/catpage-example.html" },
+        { "point": "Universal lures are distrusted — species-specific action matters." }
+      ],
+      "quotes": []
+    },
+    {
+      "segment": "sport fishing enthusiasts",
+      "summary": "Enthusiasts want specs: weight, depth range, action pattern, and independent reviews.",
+      "research_quality": "limited",
+      "pain_points": [
+        { "point": "Lack of side-by-side tests versus category leaders.", "source": "https://www.wired2fish.com/example-review" },
+        { "point": "Retail shelf space is crowded — packaging must communicate action instantly." }
+      ],
+      "quotes": [
+        { "text": "Specs or it didn't happen — what's the dive curve and runtime?", "source": "https://www.wired2fish.com/example-review", "source_label": "Wired2Fish" }
+      ]
+    }
+  ],
   "roles": [
     {
       "role": "investor",

@@ -62,6 +62,7 @@ check("got done event", !!done)
 check("done has Shakenbait transcript", done?.data?.analysis?.transcript?.includes("Shakenbait"))
 check("done has fact check claims", done?.data?.factCheck?.claims?.length === 3)
 check("done has judge roles", done?.data?.roles?.length >= 4)
+check("done has customerInsights", Array.isArray(done?.data?.customerInsights) && done.data.customerInsights.length >= 2)
 check("did NOT call Gemini (fast)", progress.length > 0) // demo completes in ~7s
 
 console.log(`\n=== Route test: ${failed === 0 ? "PASSED" : failed + " FAILED"} ===\n`)

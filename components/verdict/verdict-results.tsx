@@ -10,6 +10,8 @@ import {
   Upload,
   MessageSquare,
   Play,
+  Users,
+  ExternalLink,
 } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -21,6 +23,7 @@ import type {
   JudgeRole,
   FactClaim,
   FeedbackItem,
+  CustomerInsight,
 } from "@/lib/types"
 import { ROLE_CONFIG, ANALYSIS_SESSION_KEY, RESULT_SESSION_KEY } from "@/lib/types"
 import { formatRaisedBy, sortByPriority } from "@/lib/format-judges"
@@ -189,15 +192,105 @@ function JudgePanel({
   )
 }
 
+// ─── Community signals (grounded end-user research) ───────────────────────────
+
+const RESEARCH_QUALITY_LABEL: Record<CustomerInsight["research_quality"], string> = {
+  strong: "Strong community signals",
+  limited: "Limited online research",
+  none: "No community signals found",
+}
+
+function CommunitySignals({ insight }: { insight: CustomerInsight }) {
+  const badgeClass =
+    insight.research_quality === "strong"
+      ? "bg-emerald-500/20 text-emerald-200 border-emerald-500/40"
+      : insight.research_quality === "limited"
+        ? "bg-amber-500/15 text-amber-100 border-amber-500/35"
+        : "bg-muted text-muted-foreground border-border"
+
+  return (
+    <div className="rounded-md border border-primary/25 bg-primary/5 p-5 space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2 text-foreground">
+          <Users className="size-5 text-primary shrink-0" />
+          <h4 className="font-display text-xl uppercase tracking-wide">Community signals</h4>
+        </div>
+        <Badge variant="outline" className={`text-xs font-medium ${badgeClass}`}>
+          {RESEARCH_QUALITY_LABEL[insight.research_quality]}
+        </Badge>
+      </div>
+      <p className="text-body leading-relaxed">{insight.summary}</p>
+      {insight.pain_points.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-label text-foreground/80">Pain points from forums &amp; reviews</p>
+          <ul className="space-y-2">
+            {insight.pain_points.map((p, i) => (
+              <li key={i} className="text-body flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-3">
+                <span className="text-primary shrink-0">•</span>
+                <span className="flex-1">{p.point}</span>
+                {p.source && (
+                  <a
+                    href={p.source}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-sm text-primary hover:underline shrink-0"
+                  >
+                    Source <ExternalLink className="size-3.5" />
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {insight.quotes.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-label text-foreground/80">What people are saying</p>
+          {insight.quotes.map((q, i) => (
+            <blockquote
+              key={i}
+              className="border-l-2 border-primary/50 pl-4 text-base italic text-foreground/90"
+            >
+              &ldquo;{q.text}&rdquo;
+              <footer className="not-italic text-sm mt-2">
+                <a
+                  href={q.source}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary hover:underline"
+                >
+                  {q.source_label ?? "View discussion"} →
+                </a>
+              </footer>
+            </blockquote>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ─── Persona detail (single judge) ────────────────────────────────────────────
 
-function PersonaDetail({ group }: { group: RoleGroup }) {
+function PersonaDetail({
+  group,
+  customerInsights,
+}: {
+  group: RoleGroup
+  customerInsights: CustomerInsight[]
+}) {
   const [idx, setIdx] = useState(0)
   const p = group.personas[idx]
   if (!p) return null
 
+  const insight =
+    group.role === "end_user"
+      ? customerInsights.find(i => i.segment === p.name)
+      : undefined
+
   return (
     <div className="space-y-5 rounded-md border border-border/80 bg-card/90 p-6">
+      {insight && <CommunitySignals insight={insight} />}
       <div className="flex flex-wrap items-center gap-2">
         {group.personas.map((persona, i) => (
           <button
@@ -432,7 +525,7 @@ export function VerdictResults({
   onTokens?: (t: { input: number; output: number; total: number }) => void
   isOverLimit?: boolean
 }) {
-  const { analysis, roles, consolidated, factCheck } = data
+  const { analysis, roles, consolidated, factCheck, customerInsights = [] } = data
   const reselectRef = useRef<HTMLInputElement>(null)
   const [selectedRole, setSelectedRole] = useState<JudgeRole | null>(roles[0]?.role ?? null)
   const [transcriptOpen, setTranscriptOpen] = useState(false)
@@ -488,7 +581,9 @@ export function VerdictResults({
         onSelectRole={setSelectedRole}
       />
 
-      {selectedGroup && <PersonaDetail group={selectedGroup} />}
+      {selectedGroup && (
+        <PersonaDetail group={selectedGroup} customerInsights={customerInsights} />
+      )}
 
       <Tabs defaultValue="verdict">
         <TabsList className="w-full sm:w-auto bg-card border border-border/60 p-1.5 h-auto inline-flex gap-1">

@@ -29,6 +29,7 @@ assert("has analysis", !!golden.analysis?.transcript)
 assert("has 3 fact claims", golden.factCheck?.claims?.length === 3)
 assert("has investor role", golden.roles?.some(r => r.role === "investor"))
 assert("has consolidated score", typeof golden.consolidated?.overall_score === "number")
+assert("has customer insights", Array.isArray(golden.customerInsights) && golden.customerInsights.length >= 2)
 
 console.log("\n=== DEMO_MODE stream ===")
 process.env.DEMO_MODE = "true"
@@ -44,6 +45,7 @@ assert("done has analysis", !!done?.data?.analysis?.transcript)
 assert("done has roles", Array.isArray(done?.data?.roles) && done.data.roles.length > 0)
 assert("done has factCheck", !!done?.data?.factCheck?.summary)
 assert("done has consolidated", !!done?.data?.consolidated?.one_line_verdict)
+assert("done has customerInsights", Array.isArray(done?.data?.customerInsights))
 
 console.log("\n=== parseLlmJson + Zod ===")
 const { parseLlmJson, stripJsonFences, clampScore } = await loadTs("lib/llm/parse.ts")

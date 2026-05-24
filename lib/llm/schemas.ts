@@ -61,4 +61,19 @@ export const FactCheckResultSchema = z.object({
   summary: z.string(),
 })
 
+export const CustomerInsightSchema = z.object({
+  segment: z.string(),
+  pain_points: z.array(z.object({
+    point: z.string(),
+    source: z.string().optional(),
+  })),
+  quotes: z.array(z.object({
+    text: z.string(),
+    source: z.string(),
+    source_label: z.string().optional(),
+  })),
+  summary: z.string(),
+  research_quality: z.enum(["strong", "limited", "none"]),
+})
+
 export const ClaimsArraySchema = z.array(z.string())
