@@ -1,0 +1,29 @@
+---
+description: Guidelines for AI agent behavior
+globs: "**/*"
+---
+
+# Agent Guidelines
+
+## Before Writing Code
+- Read the relevant existing files before making changes
+- Check `lib/types.ts` for shared types before creating new ones
+- Check existing prompts in `lib/prompts/` before adding new personas
+- Read `node_modules/next/dist/docs/` for Next.js 16 API changes if unsure
+
+## When Making Changes
+- Keep changes minimal and focused
+- Don't refactor unrelated code alongside a feature
+- Preserve existing patterns — match the style of surrounding code
+- Run `npm run build` to verify no type errors after changes
+
+## API Routes
+- Always validate request body
+- Return proper HTTP status codes
+- Handle LLM errors gracefully with user-friendly messages
+- Use streaming (SSE) for long-running LLM calls where possible
+
+## Don't
+- Don't add new dependencies without asking
+- Don't create test files unless explicitly requested
+- Don't modify `.env.local` or commit secrets

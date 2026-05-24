@@ -1,0 +1,25 @@
+---
+description: Project overview and context
+globs: "**/*"
+---
+
+# SharkRoom
+
+A pitch analysis app that lets users upload video pitches and receive AI-powered feedback from multiple persona judges (Shark Tank style).
+
+## Architecture
+- Next.js 16 App Router (React 19)
+- API routes under `app/api/` for LLM interactions
+- Claude (Anthropic) for judge analysis
+- Gemini (Google) for video processing and persona feedback
+- Frontend: React + Tailwind CSS + shadcn/ui components
+
+## Key Directories
+- `app/` — pages and API routes
+- `components/` — React components (ui/ for shadcn primitives)
+- `lib/llm/` — LLM client wrappers (claude.ts, gemini.ts)
+- `lib/prompts/` — System prompts for judge personas
+- `lib/types.ts` — Shared TypeScript types
+
+## Environment
+- Requires `ANTHROPIC_API_KEY` and `GEMINI_API_KEY` in `.env.local`

@@ -1,0 +1,31 @@
+---
+description: Tech stack and dependencies
+globs: "**/*"
+---
+
+# Tech Stack
+
+## Core
+- Next.js 16.2.6 (App Router)
+- React 19.2.4
+- TypeScript 5
+
+## Styling
+- Tailwind CSS 4
+- tw-animate-css for animations
+- class-variance-authority + clsx + tailwind-merge for className utilities
+
+## UI Components
+- shadcn/ui (via `shadcn` package)
+- @base-ui/react
+- lucide-react for icons
+
+## AI/LLM
+- @anthropic-ai/sdk — Claude API client
+- @google/generative-ai — Gemini API client
+
+## Rules
+- Use the App Router (`app/` directory), never Pages Router
+- API routes use `route.ts` with named exports (GET, POST, etc.)
+- Import paths use `@/` alias (maps to project root)
+- Use server components by default; add "use client" only when needed

@@ -1,0 +1,32 @@
+---
+description: Code style and conventions
+globs: "**/*.{ts,tsx}"
+---
+
+# Code Style
+
+## TypeScript
+- Strict mode; no `any` unless absolutely necessary
+- Use `interface` for object shapes, `type` for unions/intersections
+- Prefer named exports over default exports
+- Use `import type` for type-only imports
+
+## React
+- Functional components only
+- Props interfaces named `{ComponentName}Props`
+- Colocate hooks and helpers near their component when single-use
+- Use shadcn/ui primitives from `@/components/ui/` — don't reinvent
+
+## Tailwind
+- Use Tailwind utility classes directly; avoid custom CSS unless necessary
+- Use `cn()` from `@/lib/utils` for conditional class merging
+- Keep class strings readable — break long ones across lines
+
+## File Naming
+- Components: PascalCase (`QaPanel.tsx`)
+- Utilities/libs: kebab-case (`claude.ts`, `end-user.ts`)
+- API routes: `route.ts` inside descriptive folder (`app/api/analyze/route.ts`)
+
+## Imports
+- Group: 1) React/Next, 2) external libs, 3) internal `@/` imports
+- Alphabetize within groups
