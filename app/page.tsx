@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type {
   AnalyzeResponse, RoleGroup, PersonaFeedback, FeedbackItem, JudgeRole, FactClaim,
 } from "@/lib/types"
-import { ROLE_CONFIG, ANALYSIS_SESSION_KEY, RESULT_SESSION_KEY } from "@/lib/types"
+import { ROLE_CONFIG, ANALYSIS_SESSION_KEY, RESULT_SESSION_KEY, CONTEXT_SESSION_KEY } from "@/lib/types"
 import { QAPanel } from "@/components/qa-panel"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -70,20 +70,29 @@ function AnalyzingIndicator({ progress }: { progress: ProgressState }) {
   )
 }
 
-// ─── Upload zone ──────────────────────────────────────────────────────────────
+// ─── Two-step upload wizard ───────────────────────────────────────────────────
 
-function UploadZone({ onFile, isLoading, state, progress }: {
-  onFile: (f: File) => void
+function UploadZone({ onSubmit, isLoading, state, progress }: {
+  onSubmit: (video: File, contextText: string, contextPdf: File | null) => void
   isLoading: boolean
   state: State
   progress: ProgressState
 }) {
-  const inputRef = useRef<HTMLInputElement>(null)
+  const [step, setStep] = useState<1 | 2>(1)
+  const [contextText, setContextText] = useState(() => {
+    try { return sessionStorage.getItem(CONTEXT_SESSION_KEY) ?? "" } catch { return "" }
+  })
+  const [contextPdf, setContextPdf] = useState<File | null>(null)
+  const videoInputRef = useRef<HTMLInputElement>(null)
+  const pdfInputRef = useRef<HTMLInputElement>(null)
 
-  function handleDrop(e: React.DragEvent) {
-    e.preventDefault()
-    const file = e.dataTransfer.files?.[0]
-    if (file) onFile(file)
+  function handleContextChange(val: string) {
+    setContextText(val)
+    try { sessionStorage.setItem(CONTEXT_SESSION_KEY, val) } catch { /* ignore */ }
+  }
+
+  function handleVideoSelect(file: File) {
+    onSubmit(file, contextText, contextPdf)
   }
 
   if (isLoading) {
@@ -98,30 +107,112 @@ function UploadZone({ onFile, isLoading, state, progress }: {
     )
   }
 
-  const statusText = {
-    idle: "Drop your pitch video here",
-    done: "Analysis complete — upload another video",
-    error: "Something went wrong — try again",
-  }[state as "idle" | "done" | "error"] ?? "Drop your pitch video here"
+  const statusBanner = state === "error"
+    ? <p className="text-sm text-destructive text-center">Something went wrong — try again</p>
+    : null
 
+  // ── Step 1: Context ──
+  if (step === 1) {
+    return (
+      <div className="space-y-4">
+        {statusBanner}
+        <div className="space-y-1">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold bg-primary text-primary-foreground w-5 h-5 rounded-full flex items-center justify-center">1</span>
+              <p className="font-medium text-sm">Add evaluation context <span className="text-muted-foreground font-normal">(optional)</span></p>
+            </div>
+            <span className="text-xs text-muted-foreground">Step 1 of 2</span>
+          </div>
+          <p className="text-xs text-muted-foreground pl-7">
+            Paste competition rules, judging criteria, or any background info. Judges will score against these standards instead of generic ones.
+          </p>
+        </div>
+
+        <textarea
+          value={contextText}
+          onChange={e => handleContextChange(e.target.value)}
+          placeholder="e.g. This is a healthcare startup competition. Judges will evaluate on clinical viability, regulatory pathway, and patient impact..."
+          className="w-full h-32 text-sm border border-border rounded-lg p-3 resize-none focus:outline-none focus:ring-1 focus:ring-primary bg-background"
+        />
+
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => pdfInputRef.current?.click()}
+            className="flex items-center gap-2 text-xs border border-border hover:border-primary px-3 py-2 rounded-lg transition-colors"
+          >
+            📄 {contextPdf ? contextPdf.name : "Upload PDF"}
+          </button>
+          {contextPdf && (
+            <button onClick={() => setContextPdf(null)} className="text-xs text-muted-foreground hover:text-destructive transition-colors">
+              Remove
+            </button>
+          )}
+          <input
+            ref={pdfInputRef}
+            type="file"
+            accept="application/pdf"
+            className="hidden"
+            onChange={e => { const f = e.target.files?.[0]; if (f) setContextPdf(f) }}
+          />
+        </div>
+
+        <div className="flex gap-3 pt-2">
+          <button
+            onClick={() => setStep(2)}
+            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+          >
+            Skip →
+          </button>
+          <button
+            onClick={() => setStep(2)}
+            className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground font-medium py-2.5 rounded-lg transition-colors text-sm"
+          >
+            Next: Upload video →
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  // ── Step 2: Video ──
   return (
-    <div
-      onDrop={handleDrop}
-      onDragOver={(e) => e.preventDefault()}
-      onClick={() => inputRef.current?.click()}
-      className="border-2 border-dashed border-border hover:border-primary hover:bg-primary/5 rounded-xl p-12 text-center transition-colors cursor-pointer"
-    >
-      <input
-        ref={inputRef}
-        type="file"
-        accept="video/mp4,video/webm,video/quicktime"
-        className="hidden"
-        onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f) }}
-      />
-      <div className="space-y-3">
-        <div className="text-4xl">🎬</div>
-        <p className="font-medium">{statusText}</p>
-        <p className="text-sm text-muted-foreground">MP4, WebM, MOV · max 200MB</p>
+    <div className="space-y-4">
+      {statusBanner}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-bold bg-primary text-primary-foreground w-5 h-5 rounded-full flex items-center justify-center">2</span>
+          <p className="font-medium text-sm">Upload your pitch video</p>
+        </div>
+        <div className="flex items-center gap-3">
+          {(contextText.trim() || contextPdf) && (
+            <span className="text-xs text-green-600">✓ Context added</span>
+          )}
+          <button onClick={() => setStep(1)} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
+            ← Edit context
+          </button>
+          <span className="text-xs text-muted-foreground">Step 2 of 2</span>
+        </div>
+      </div>
+
+      <div
+        onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) handleVideoSelect(f) }}
+        onDragOver={e => e.preventDefault()}
+        onClick={() => videoInputRef.current?.click()}
+        className="border-2 border-dashed border-border hover:border-primary hover:bg-primary/5 rounded-xl p-12 text-center transition-colors cursor-pointer"
+      >
+        <input
+          ref={videoInputRef}
+          type="file"
+          accept="video/mp4,video/webm,video/quicktime"
+          className="hidden"
+          onChange={e => { const f = e.target.files?.[0]; if (f) handleVideoSelect(f) }}
+        />
+        <div className="space-y-3">
+          <div className="text-4xl">🎬</div>
+          <p className="font-medium">Drop your pitch video here</p>
+          <p className="text-sm text-muted-foreground">MP4, WebM, MOV · max 200MB</p>
+        </div>
       </div>
     </div>
   )
@@ -517,19 +608,21 @@ export default function Home() {
     setState("idle")
     sessionStorage.removeItem(RESULT_SESSION_KEY)
     sessionStorage.removeItem(ANALYSIS_SESSION_KEY)
+    sessionStorage.removeItem(CONTEXT_SESSION_KEY)
   }
 
-  async function handleFile(file: File) {
+  async function handleSubmit(file: File, contextText: string, contextPdf: File | null) {
     if (videoUrl) URL.revokeObjectURL(videoUrl)
     setError(null)
     setResult(null)
     setVideoUrl(URL.createObjectURL(file))
     setState("analyzing")
-    setProgress({ label: "Uploading video…", pct: 5 })
+    setProgress({ label: contextPdf ? "Reading context document…" : "Uploading video…", pct: 5 })
 
     const formData = new FormData()
     formData.append("video", file)
-
+    if (contextText.trim()) formData.append("contextText", contextText.trim())
+    if (contextPdf) formData.append("contextPdf", contextPdf)
     try {
       const res = await fetch("/api/analyze", { method: "POST", body: formData })
       if (!res.ok || !res.body) throw new Error("Request failed")
@@ -578,7 +671,7 @@ export default function Home() {
         <Separator />
 
         {state !== "done" && (
-          <UploadZone onFile={handleFile} isLoading={state === "analyzing"} state={state} progress={progress} />
+          <UploadZone onSubmit={handleSubmit} isLoading={state === "analyzing"} state={state} progress={progress} />
         )}
 
         {state === "error" && error && (

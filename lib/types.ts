@@ -171,3 +171,4 @@ export interface QASession {
 export const QA_SESSION_KEY = "sharkroom_qa_session"
 export const ANALYSIS_SESSION_KEY = "sharkroom_analysis"
 export const RESULT_SESSION_KEY = "sharkroom_result"
+export const CONTEXT_SESSION_KEY = "sharkroom_context"

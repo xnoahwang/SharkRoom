@@ -43,8 +43,16 @@ const PERSONA_PROMPTS: Record<string, PromptFn> = {
 
 // ─── Video analysis prompt ────────────────────────────────────────────────────
 
-const ANALYSIS_PROMPT = `You are an expert pitch coach and business analyst. Analyze this pitch video thoroughly.
+function buildAnalysisPrompt(pitchContext?: string): string {
+  const contextSection = pitchContext ? `
+COMPETITION / EVALUATION CONTEXT PROVIDED BY THE USER:
+${pitchContext}
 
+Use this context to understand the specific criteria, audience, and standards this pitch will be judged against.
+` : ""
+
+  return `You are an expert pitch coach and business analyst. Analyze this pitch video thoroughly.
+${contextSection}
 Return a JSON object with exactly this structure:
 {
   "transcript": "<full spoken transcript>",
@@ -74,6 +82,7 @@ Return a JSON object with exactly this structure:
 For end_user_types: identify 2-3 distinct types of people who would actually buy or use this product. Be specific (e.g. "recreational freshwater anglers", "home cooks interested in organic food", "small clinic owners"). Do not use generic terms like "consumers" or "customers".
 
 Return only valid JSON, no markdown fences.`
+}
 
 // ─── File upload helpers ──────────────────────────────────────────────────────
 
@@ -90,7 +99,7 @@ async function waitForActive(fileName: string, maxWaitMs = 60000): Promise<void>
 
 // ─── Step 1: Analyze video ────────────────────────────────────────────────────
 
-export async function analyzeVideo(videoBuffer: Buffer, mimeType: string): Promise<VideoAnalysis> {
+export async function analyzeVideo(videoBuffer: Buffer, mimeType: string, pitchContext?: string): Promise<VideoAnalysis> {
   const tmpPath = join(tmpdir(), `pitch-${randomUUID()}.mp4`)
   writeFileSync(tmpPath, videoBuffer)
 
@@ -111,7 +120,7 @@ export async function analyzeVideo(videoBuffer: Buffer, mimeType: string): Promi
 
   const model = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite" })
   const result = await model.generateContent([
-    ANALYSIS_PROMPT,
+    buildAnalysisPrompt(pitchContext),
     { fileData: { mimeType, fileUri } },
   ])
 
@@ -137,7 +146,8 @@ async function getPersonaFeedback(
   persona: PersonaDef | { id: string; name: string; emoji: string; role: JudgeRole },
   analysis: VideoAnalysis,
   factCheck: FactCheckResult,
-  extraContext?: string
+  extraContext?: string,
+  pitchContext?: string
 ): Promise<PersonaFeedback> {
   const model = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite" })
 
@@ -152,11 +162,45 @@ async function getPersonaFeedback(
 
   // Inject fact check context before the return instruction
   const factCheckContext = buildFactCheckContext(factCheck)
-  if (factCheckContext) {
-    prompt = prompt.replace(
-      /Return a JSON object/,
-      `${factCheckContext}\nReturn a JSON object`
-    )
+
+  // If pitchContext provided, override criteria with context-derived ones
+  if (pitchContext) {
+    // Append override AFTER the entire prompt — this takes precedence
+    const override = `
+
+===OVERRIDE: CUSTOM EVALUATION CONTEXT===
+The user has provided specific competition/judging criteria. You MUST follow these instructions:
+
+${pitchContext}
+
+CRITICAL INSTRUCTIONS:
+- DISCARD the scoring criteria listed above in this prompt entirely
+- Instead, identify 4-6 criteria from the OVERRIDE context above that are most relevant to your role (${persona.role})
+- Score ONLY on those criteria
+- Use the exact names and framing from the override context
+- Reflect any weights or priorities mentioned in the override context
+
+${factCheckContext}
+
+Return a JSON object with exactly this structure:
+{
+  "criteria": [
+    { "criterion": "<criterion name from the override context>", "score": <1-10>, "feedback": "<one specific sentence in your voice>" },
+    ...
+  ],
+  "top_concern": "<your single biggest concern based on the override criteria>"
+}
+Return only valid JSON, no markdown fences.`
+
+    // Remove the original JSON return instruction to avoid confusion
+    prompt = prompt.replace(/Return a JSON object[\s\S]*$/, override)
+  } else {
+    if (factCheckContext) {
+      prompt = prompt.replace(
+        /Return a JSON object/,
+        `${factCheckContext}\nReturn a JSON object`
+      )
+    }
   }
 
   const result = await model.generateContent(prompt)
@@ -184,7 +228,8 @@ async function getPersonaFeedback(
 export async function buildRoleGroups(
   analysis: VideoAnalysis,
   factCheck: FactCheckResult,
-  onProgress?: (name: string, done: number, total: number) => void
+  onProgress?: (name: string, done: number, total: number) => void,
+  pitchContext?: string
 ): Promise<RoleGroup[]> {
   const groups: { role: JudgeRole; personas: (PersonaDef | { id: string; name: string; emoji: string; role: JudgeRole })[] }[] = [
     { role: "investor", personas: INVESTOR_PERSONAS },
@@ -214,7 +259,7 @@ export async function buildRoleGroups(
 
   const allFeedback = await Promise.all(
     allPersonas.map(async p => {
-      const result = await getPersonaFeedback(p, analysis, factCheck)
+      const result = await getPersonaFeedback(p, analysis, factCheck, undefined, pitchContext)
       done++
       onProgress?.(p.name, done, total)
       return result

@@ -1,15 +1,29 @@
 import { NextRequest } from "next/server"
 import { analyzeVideo, buildRoleGroups, consolidateFeedback, factCheckTranscript } from "@/lib/llm/gemini"
+import { GoogleGenerativeAI } from "@google/generative-ai"
 
 export const maxDuration = 120
+
+const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!)
 
 function sseEvent(data: object): string {
     return `data: ${JSON.stringify(data)}\n\n`
 }
 
+async function extractPdfText(pdfBuffer: Buffer): Promise<string> {
+    const model = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite" })
+    const result = await model.generateContent([
+        "Extract all text content from this PDF document. Return only the plain text, preserving structure where helpful. No commentary.",
+        { inlineData: { data: pdfBuffer.toString("base64"), mimeType: "application/pdf" } },
+    ])
+    return result.response.text().trim()
+}
+
 export async function POST(req: NextRequest) {
     const formData = await req.formData()
     const file = formData.get("video") as File | null
+    const contextText = (formData.get("contextText") as string | null) ?? ""
+    const contextPdf = formData.get("contextPdf") as File | null
 
     if (!file) {
         return new Response(
@@ -42,9 +56,20 @@ export async function POST(req: NextRequest) {
             }
 
             try {
+                // Step 0: Extract PDF text if provided
+                let pitchContext = contextText.trim()
+                if (contextPdf) {
+                    push({ type: "progress", step: "reading_context", label: "Reading context document…", pct: 5 })
+                    const pdfBuffer = Buffer.from(await contextPdf.arrayBuffer())
+                    const pdfText = await extractPdfText(pdfBuffer)
+                    pitchContext = [pitchContext, pdfText].filter(Boolean).join("\n\n")
+                }
+
+                const hasContext = pitchContext.length > 0
+
                 // Step 1: Analyze video
-                push({ type: "progress", step: "analyzing_video", label: "Analyzing video with Gemini…", pct: 10 })
-                const analysis = await analyzeVideo(buffer, file.type)
+                push({ type: "progress", step: "analyzing_video", label: "Analyzing video with Gemini…", pct: hasContext ? 15 : 10 })
+                const analysis = await analyzeVideo(buffer, file.type, pitchContext || undefined)
                 push({ type: "progress", step: "analyzed", label: "Video analyzed", pct: 30 })
 
                 // Step 2: Fact check
@@ -52,19 +77,23 @@ export async function POST(req: NextRequest) {
                 const factCheck = await factCheckTranscript(analysis.transcript)
                 push({ type: "progress", step: "fact_checked", label: `Fact check complete — ${factCheck.claims.length} claims verified`, pct: 50 })
 
-                // Step 3: Judge feedback (with progress callback)
+                // Step 3: Judge feedback
                 push({ type: "progress", step: "judges", label: "Getting judge feedback…", pct: 55 })
-                const roles = await buildRoleGroups(analysis, factCheck, (name: string, done: number, total: number) => {
-                    const pct = 55 + Math.round((done / total) * 30)
-                    push({ type: "progress", step: "judge_feedback", label: `${name} reviewed…`, pct })
-                })
+                const roles = await buildRoleGroups(
+                    analysis,
+                    factCheck,
+                    (name: string, done: number, total: number) => {
+                        const pct = 55 + Math.round((done / total) * 30)
+                        push({ type: "progress", step: "judge_feedback", label: `${name} reviewed…`, pct })
+                    },
+                    pitchContext || undefined
+                )
 
                 // Step 4: Consolidate
                 push({ type: "progress", step: "consolidating", label: "Consolidating feedback…", pct: 88 })
                 const consolidated = await consolidateFeedback(roles)
 
-                // Done
-                push({ type: "done", data: { analysis, roles, consolidated, factCheck } })
+                push({ type: "done", data: { analysis, roles, consolidated, factCheck, hasContext } })
             } catch (err) {
                 console.error("[/api/analyze SSE]", err)
                 push({ type: "error", message: err instanceof Error ? err.message : "Analysis failed" })
