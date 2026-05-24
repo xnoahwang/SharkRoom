@@ -203,8 +203,12 @@ async function getPersonaFeedback(
   // Inject fact check context before the return instruction
   const factCheckContext = buildFactCheckContext(factCheck)
 
-  // If pitchContext provided, override criteria with context-derived ones
-  if (pitchContext) {
+  // Coach role always uses hardcoded delivery criteria — competition rubrics rarely cover
+  // delivery, and the coach's value is its consistent communication framework.
+  const useOverride = pitchContext && persona.role !== "coach"
+
+  // If pitchContext provided (and not coach), override criteria with context-derived ones
+  if (useOverride) {
     // Append override AFTER the entire prompt — this takes precedence
     const override = `
 
