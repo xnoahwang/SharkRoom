@@ -204,11 +204,10 @@ function PersonaDetail({ group }: { group: RoleGroup }) {
             key={persona.id}
             type="button"
             onClick={() => setIdx(i)}
-            className={`text-sm px-3 py-2 rounded-sm border transition-colors ${
-              i === idx
-                ? "border-primary bg-primary/20 text-primary font-medium"
-                : "border-border text-foreground/80 hover:text-foreground hover:border-primary/40"
-            }`}
+            className={`text-sm px-3 py-2 rounded-sm border transition-colors ${i === idx
+              ? "border-primary bg-primary/20 text-primary font-medium"
+              : "border-border text-foreground/80 hover:text-foreground hover:border-primary/40"
+              }`}
           >
             {persona.emoji} {persona.name}
           </button>
@@ -334,11 +333,10 @@ function VerdictTab({ consolidated }: { consolidated: AnalyzeResponse["consolida
               {rest.map((item, i) => (
                 <div
                   key={i}
-                  className={`rounded-md border px-5 py-4 ${
-                    item.type === "weakness"
-                      ? "border-score-low/30 bg-score-low/5"
-                      : "border-score-high/30 bg-score-high/5"
-                  }`}
+                  className={`rounded-md border px-5 py-4 ${item.type === "weakness"
+                    ? "border-score-low/30 bg-score-low/5"
+                    : "border-score-high/30 bg-score-high/5"
+                    }`}
                 >
                   <p className="text-body">{item.point}</p>
                   <p className="text-secondary mt-2">
@@ -424,11 +422,15 @@ export function VerdictResults({
   videoUrl,
   onReselect,
   onReset,
+  onTokens,
+  isOverLimit,
 }: {
   data: AnalyzeResponse
   videoUrl: string | null
   onReselect: (file: File) => void
   onReset: () => void
+  onTokens?: (t: { input: number; output: number; total: number }) => void
+  isOverLimit?: boolean
 }) {
   const { analysis, roles, consolidated, factCheck } = data
   const reselectRef = useRef<HTMLInputElement>(null)
@@ -513,7 +515,8 @@ export function VerdictResults({
         </TabsContent>
 
         <TabsContent value="qa" className="mt-6">
-          <QAPanel analysis={analysis} activeRoles={activeRoles} />
+          <QAPanel analysis={analysis} activeRoles={activeRoles}
+            onTokens={onTokens} isOverLimit={isOverLimit} />
         </TabsContent>
       </Tabs>
 

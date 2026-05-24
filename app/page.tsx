@@ -12,6 +12,73 @@ import { ANALYSIS_SESSION_KEY, RESULT_SESSION_KEY, CONTEXT_SESSION_KEY } from "@
 
 type State = "idle" | "analyzing" | "done" | "error"
 
+interface TokenUsage { input: number; output: number; total: number }
+
+const TOKEN_STORAGE_KEY = "sharkroom_tokens"
+const TOKEN_LIMIT_KEY = "sharkroom_token_limit"
+
+// ─── Token badge ──────────────────────────────────────────────────────────────
+
+function TokenBadge({ tokens, limit, onLimitChange }: {
+  tokens: TokenUsage
+  limit: number
+  onLimitChange: (n: number) => void
+}) {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(String(Math.round(limit / 1000)))
+  const overLimit = tokens.total >= limit
+  const pct = Math.min(Math.round((tokens.total / limit) * 100), 999)
+  const fmt = (n: number) => n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n)
+
+  function commitEdit() {
+    const val = parseInt(draft) * 1000
+    if (!isNaN(val) && val > 0) onLimitChange(val)
+    setEditing(false)
+  }
+
+  return (
+    <div className="fixed top-3 right-3 z-50 flex flex-col items-end gap-1.5">
+      <div className={`flex items-center gap-2 border rounded-sm px-3 py-1.5 text-xs font-mono tracking-wide shadow-lg backdrop-blur-sm
+        ${overLimit
+          ? "bg-red-950/80 border-red-500/50 text-red-300"
+          : "bg-card/80 border-border/60 text-muted-foreground"
+        }`}>
+        <span className={overLimit ? "text-red-400" : "text-primary"}>⚡</span>
+        <span className={`tabular-nums ${overLimit ? "text-red-200" : "text-foreground"}`}>{fmt(tokens.total)}</span>
+        <span className="text-border">/</span>
+        {editing ? (
+          <span className="flex items-center gap-0.5">
+            <input
+              autoFocus
+              className="w-8 bg-transparent outline-none border-b border-primary text-primary tabular-nums text-xs"
+              value={draft}
+              onChange={e => setDraft(e.target.value)}
+              onBlur={commitEdit}
+              onKeyDown={e => { if (e.key === "Enter") commitEdit(); if (e.key === "Escape") setEditing(false) }}
+            />
+            <span>k</span>
+          </span>
+        ) : (
+          <button
+            onClick={() => { setDraft(String(Math.round(limit / 1000))); setEditing(true) }}
+            className="tabular-nums text-primary hover:text-primary/80 transition-colors underline-offset-2 hover:underline"
+          >
+            {fmt(limit)}
+          </button>
+        )}
+        <span className={`text-[10px] uppercase tracking-widest ${pct >= 100 ? "text-red-400 font-bold" : "text-muted-foreground"}`}>
+          {pct}%
+        </span>
+      </div>
+      {overLimit && (
+        <div className="bg-red-950/80 border border-red-500/40 text-red-300 text-[10px] uppercase tracking-widest px-2.5 py-1 rounded-sm shadow-lg">
+          Limit reached — raise to continue
+        </div>
+      )}
+    </div>
+  )
+}
+
 function StepBadge({ n }: { n: number }) {
   return (
     <span className="text-[10px] font-bold bg-primary text-primary-foreground w-5 h-5 rounded-sm flex items-center justify-center shrink-0">
@@ -228,6 +295,20 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null)
   const [progress, setProgress] = useState<ProgressState>({ label: "Uploading video…", pct: 5 })
 
+  const [tokens, setTokens] = useState<TokenUsage>(() => {
+    try { const s = sessionStorage.getItem(TOKEN_STORAGE_KEY); return s ? JSON.parse(s) : { input: 0, output: 0, total: 0 } }
+    catch { return { input: 0, output: 0, total: 0 } }
+  })
+  const [tokenLimit, setTokenLimit] = useState<number>(() => {
+    try { const s = sessionStorage.getItem(TOKEN_LIMIT_KEY); return s ? parseInt(s) : 100000 }
+    catch { return 100000 }
+  })
+  useEffect(() => { sessionStorage.setItem(TOKEN_STORAGE_KEY, JSON.stringify(tokens)) }, [tokens])
+  useEffect(() => { sessionStorage.setItem(TOKEN_LIMIT_KEY, String(tokenLimit)) }, [tokenLimit])
+  function addTokens(t: TokenUsage) {
+    setTokens(prev => ({ input: prev.input + t.input, output: prev.output + t.output, total: prev.total + t.total }))
+  }
+
   // Restore from sessionStorage on mount
   useEffect(() => {
     try {
@@ -257,6 +338,10 @@ export default function Home() {
   }
 
   async function handleSubmit(file: File, contextText: string, contextPdf: File | null) {
+    if (tokens.total >= tokenLimit) {
+      setError(`Token limit reached (${Math.round(tokens.total / 1000)}k / ${Math.round(tokenLimit / 1000)}k). Raise the limit to continue.`)
+      return
+    }
     if (videoUrl) URL.revokeObjectURL(videoUrl)
     setError(null)
     setResult(null)
@@ -289,6 +374,8 @@ export default function Home() {
           const event = JSON.parse(json)
           if (event.type === "progress") {
             setProgress({ label: event.label, pct: event.pct })
+          } else if (event.type === "token_update") {
+            addTokens(event.tokens)
           } else if (event.type === "done") {
             setResult(event.data)
             setState("done")
@@ -307,6 +394,7 @@ export default function Home() {
 
   return (
     <StudioShell showParticles={showParticles}>
+      <TokenBadge tokens={tokens} limit={tokenLimit} onLimitChange={setTokenLimit} />
       <main className="min-h-screen text-foreground">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-10">
           {state !== "done" && (
@@ -342,7 +430,8 @@ export default function Home() {
           )}
 
           {state === "done" && result && (
-            <VerdictResults data={result} videoUrl={videoUrl} onReselect={handleReselect} onReset={handleReset} />
+            <VerdictResults data={result} videoUrl={videoUrl} onReselect={handleReselect} onReset={handleReset}
+              onTokens={addTokens} isOverLimit={tokens.total >= tokenLimit} />
           )}
         </div>
       </main>
