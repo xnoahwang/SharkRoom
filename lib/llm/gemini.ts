@@ -6,7 +6,7 @@ import { join } from "path"
 import { randomUUID } from "crypto"
 import type {
   VideoAnalysis, PersonaFeedback, RoleGroup, ConsolidatedFeedback,
-  PersonaDef, JudgeRole, CriterionScore, FactCheckResult, FactClaim,
+  PersonaDef, JudgeRole, FactCheckResult, FactClaim,
 } from "@/lib/types"
 import {
   INVESTOR_PERSONAS, CFO_PERSONAS, CTO_PERSONAS, COACH_PERSONAS,
@@ -21,6 +21,11 @@ import { linusTorvaldsPrompt } from "@/lib/prompts/personas/linus-torvalds"
 import { vinhGiangPrompt } from "@/lib/prompts/personas/vinh-giang"
 import { simonSinekPrompt } from "@/lib/prompts/personas/simon-sinek"
 import { endUserPrompt } from "@/lib/prompts/end-user"
+import { parseLlmJson, clampScore } from "@/lib/llm/parse"
+import {
+  VideoAnalysisSchema, PersonaFeedbackRawSchema, ConsolidatedFeedbackSchema,
+  FactCheckResultSchema, ClaimsArraySchema,
+} from "@/lib/llm/schemas"
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!)
 const fileManager = new GoogleAIFileManager(process.env.GEMINI_API_KEY!)
@@ -127,7 +132,7 @@ export async function analyzeVideo(videoBuffer: Buffer, mimeType: string, pitchC
   try { await fileManager.deleteFile(uploadedFileName) } catch { /* ignore */ }
 
   const text = result.response.text().trim()
-  return JSON.parse(text) as VideoAnalysis
+  return parseLlmJson(text, VideoAnalysisSchema, "Video analysis")
 }
 
 // ─── Step 2: Get feedback from a single persona ───────────────────────────────
@@ -205,12 +210,12 @@ Return only valid JSON, no markdown fences.`
 
   const result = await model.generateContent(prompt)
   const text = result.response.text().trim()
-  const parsed = JSON.parse(text)
+  const parsed = parseLlmJson(text, PersonaFeedbackRawSchema, `${persona.name} feedback`)
 
-  const criteria = parsed.criteria as CriterionScore[]
-  const score = Math.round(
-    criteria.reduce((sum, c) => sum + c.score, 0) / criteria.length * 10
-  ) / 10
+  const criteria = parsed.criteria
+  const score = clampScore(
+    criteria.reduce((sum, c) => sum + c.score, 0) / criteria.length
+  )
 
   return {
     id: persona.id,
@@ -319,7 +324,7 @@ Rules:
   const model = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite" })
   const result = await model.generateContent(prompt)
   const text = result.response.text().trim()
-  return JSON.parse(text) as ConsolidatedFeedback
+  return parseLlmJson(text, ConsolidatedFeedbackSchema, "Consolidated feedback")
 }
 
 // ─── Fact check helpers ──────────────────────────────────────────────────────
@@ -381,8 +386,7 @@ Return only valid JSON array, no markdown fences.`)
   const claimsText = classifyResult.response.text().trim()
   let claims: string[]
   try {
-    claims = JSON.parse(claimsText)
-    if (!Array.isArray(claims)) claims = []
+    claims = parseLlmJson(claimsText, ClaimsArraySchema, "Fact-check claim extraction")
   } catch {
     claims = []
   }
@@ -433,7 +437,8 @@ Return only valid JSON array, no markdown fences.`
 
   let verifiedClaims: FactClaim[]
   try {
-    verifiedClaims = (JSON.parse(verifyText) as FactClaim[]).map(sanitizeFactClaim)
+    const raw = parseLlmJson(verifyText, FactCheckResultSchema.shape.claims, "Fact-check verification")
+    verifiedClaims = raw.map(sanitizeFactClaim)
   } catch {
     verifiedClaims = claims.map(c => ({
       claim: c,

@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server"
 import { analyzeVideo, buildRoleGroups, consolidateFeedback, factCheckTranscript } from "@/lib/llm/gemini"
 import { GoogleGenerativeAI } from "@google/generative-ai"
+import { isDemoMode, streamDemoAnalysis } from "@/lib/demo-mode"
 
 export const maxDuration = 120
 
@@ -56,6 +57,11 @@ export async function POST(req: NextRequest) {
             }
 
             try {
+                if (isDemoMode()) {
+                    await streamDemoAnalysis(push, contextText.trim().length > 0 || !!contextPdf)
+                    return
+                }
+
                 // Step 0: Extract PDF text if provided
                 let pitchContext = contextText.trim()
                 if (contextPdf) {

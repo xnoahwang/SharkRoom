@@ -1,0 +1,273 @@
+{
+  "analysis": {
+    "transcript": "Hi, I'm here to pitch Shakenbait — a revolutionary fishing lure for freshwater anglers. Americans spend $46 billion on fishing equipment each year, and 30 billion of that is spent on fishing lures alone. Shakenbait uses a vibrating DC motor and unique coloring to imitate a struggling freshwater fish. We're planning to introduce the product to retail chains Gander Mountain and Field & Stream. We're seeking a $50,000 investment, and investors can expect a 2x return in three years. Thank you.",
+    "is_tech_product": false,
+    "end_user_types": [
+      "recreational freshwater anglers",
+      "weekend bass fishermen",
+      "sport fishing enthusiasts"
+    ],
+    "overall_summary": "Shakenbait pitches a motorized fishing lure targeting the recreational freshwater market. The presenter cites large market statistics but provides limited traction or team background. Delivery is enthusiastic though several factual claims warrant scrutiny.",
+    "content": {
+      "problem_clarity": "The problem — attracting fish with realistic lure movement — is implied but never stated explicitly.",
+      "solution_clarity": "The vibrating motor concept is clear, but differentiation from existing lures is weak.",
+      "market_opportunity": "Market size claims are bold ($46B total, $30B lures) but lack sourcing and may be inflated.",
+      "business_model": "Retail distribution through outdoor chains is mentioned, but no pricing, margins, or unit economics.",
+      "team_credibility": "No team credentials, prior experience, or prototype evidence presented."
+    },
+    "delivery": {
+      "pace": "Steady and confident, though rushes through key financial claims.",
+      "confidence": "High energy throughout; presenter appears genuinely passionate.",
+      "clarity": "Product description is understandable; market statistics blur together.",
+      "energy": "Strong opening energy that maintains through the close."
+    },
+    "body_language": {
+      "eye_contact": "Good sustained eye contact with the camera.",
+      "gestures": "Natural hand movements when describing the product.",
+      "posture": "Upright and engaged posture."
+    }
+  },
+  "factCheck": {
+    "claims": [
+      {
+        "claim": "Americans spend $46 billion on fishing equipment each year",
+        "verdict": "partial",
+        "found_value": "$10–20 billion (recreational fishing expenditures)",
+        "explanation": "Industry reports place total recreational fishing expenditures well below $46 billion.",
+        "source": "https://asafishing.org/sportfishing-in-america/"
+      },
+      {
+        "claim": "30 billion of that is spent on fishing lures alone",
+        "verdict": "disputed",
+        "found_value": "Entire US fishing tackle market ~$1–2 billion",
+        "explanation": "The lures segment alone cannot plausibly represent $30 billion — it would exceed the total tackle market many times over.",
+        "source": "https://www.ibisworld.com/united-states/market-research-reports/fishing-tackle-manufacturing-industry/"
+      },
+      {
+        "claim": "The company plans to introduce the product to retail chains Gander Mountain and Field & Stream",
+        "verdict": "partial",
+        "found_value": "Gander Mountain closed 2017; Field & Stream stores largely absorbed by Dick's Sporting Goods",
+        "explanation": "Both named retailers have significantly reduced or ceased independent operations.",
+        "source": "https://www.retaildive.com/news/gander-mountain-files-for-bankruptcy/439876/"
+      }
+    ],
+    "summary": "2 of 3 external factual claims have numbers or details that differ from sources — worth double-checking."
+  },
+  "roles": [
+    {
+      "role": "investor",
+      "avg_score": 4.2,
+      "personas": [
+        {
+          "id": "mark-cuban",
+          "name": "Mark Cuban",
+          "emoji": "🦈",
+          "role": "investor",
+          "score": 4.5,
+          "top_concern": "You're quoting market numbers that don't hold up — fix your TAM before you pitch investors.",
+          "criteria": [
+            { "criterion": "Market Opportunity", "score": 3, "feedback": "Your $46B figure is inflated; investors will fact-check this instantly." },
+            { "criterion": "Competitive Edge", "score": 5, "feedback": "A vibrating lure isn't novel — what's your moat?" },
+            { "criterion": "Scalability", "score": 5, "feedback": "Retail distribution is fine but you need proof of demand first." },
+            { "criterion": "Team", "score": 4, "feedback": "I don't know who you are or why you're the one to build this." },
+            { "criterion": "Ask & Use of Funds", "score": 5, "feedback": "$50K is reasonable but you didn't say what it buys." }
+          ]
+        },
+        {
+          "id": "barbara-corcoran",
+          "name": "Barbara Corcoran",
+          "emoji": "🌸",
+          "role": "investor",
+          "score": 4.8,
+          "top_concern": "I love your energy, but passion alone won't sell lures at Gander Mountain.",
+          "criteria": [
+            { "criterion": "Market Opportunity", "score": 4, "feedback": "The fishing market is real, but your numbers need work." },
+            { "criterion": "Competitive Edge", "score": 5, "feedback": "The motor idea is interesting — show me it actually catches fish." },
+            { "criterion": "Scalability", "score": 5, "feedback": "Retail is a tough first channel without a proven product." },
+            { "criterion": "Team", "score": 5, "feedback": "You come across as likable — that's a start." },
+            { "criterion": "Ask & Use of Funds", "score": 5, "feedback": "The ask is modest, which I appreciate." }
+          ]
+        },
+        {
+          "id": "kevin-oleary",
+          "name": "Kevin O'Leary",
+          "emoji": "💰",
+          "role": "investor",
+          "score": 3.2,
+          "top_concern": "2x return in three years with no revenue? I'm out.",
+          "criteria": [
+            { "criterion": "Market Opportunity", "score": 3, "feedback": "Fantasy market sizing destroys credibility." },
+            { "criterion": "Competitive Edge", "score": 4, "feedback": "No patents mentioned, no unit economics — where's the money?" },
+            { "criterion": "Scalability", "score": 3, "feedback": "You're pitching dead retail chains. Do your homework." },
+            { "criterion": "Team", "score": 3, "feedback": "No track record in manufacturing or retail." },
+            { "criterion": "Ask & Use of Funds", "score": 3, "feedback": "$50K won't get you into a single retail buyer meeting." }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "cfo",
+      "avg_score": 3.5,
+      "personas": [
+        {
+          "id": "kevin-oleary",
+          "name": "Kevin O'Leary",
+          "emoji": "💰",
+          "role": "cfo",
+          "score": 3.0,
+          "top_concern": "No financial model, no margins, no path to profitability.",
+          "criteria": [
+            { "criterion": "Unit Economics", "score": 2, "feedback": "You haven't mentioned cost to produce or retail price." },
+            { "criterion": "Revenue Model", "score": 3, "feedback": "Retail wholesale is implied but never quantified." },
+            { "criterion": "Financial Projections", "score": 3, "feedback": "2x return claim with zero supporting numbers." },
+            { "criterion": "Capital Efficiency", "score": 4, "feedback": "$50K ask is small but unjustified without a plan." }
+          ]
+        },
+        {
+          "id": "warren-buffett",
+          "name": "Warren Buffett",
+          "emoji": "🎩",
+          "role": "cfo",
+          "score": 4.0,
+          "top_concern": "I need to understand the economic moat before I can evaluate the return.",
+          "criteria": [
+            { "criterion": "Unit Economics", "score": 4, "feedback": "Simple products can have good margins — but show me the math." },
+            { "criterion": "Revenue Model", "score": 4, "feedback": "Consumer goods via retail is a proven model if execution is there." },
+            { "criterion": "Financial Projections", "score": 3, "feedback": "Optimistic return claims without conservative scenarios concern me." },
+            { "criterion": "Capital Efficiency", "score": 5, "feedback": "A lean ask suggests discipline, which I respect." }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "coach",
+      "avg_score": 6.5,
+      "personas": [
+        {
+          "id": "vinh-giang",
+          "name": "Vinh Giang",
+          "emoji": "🎭",
+          "role": "coach",
+          "score": 6.8,
+          "top_concern": "Your energy is great but you're reading statistics instead of telling a story.",
+          "criteria": [
+            { "criterion": "Vocal Delivery", "score": 7, "feedback": "Strong vocal variety and enthusiasm throughout." },
+            { "criterion": "Body Language", "score": 7, "feedback": "Open posture and natural gestures build trust." },
+            { "criterion": "Structure", "score": 6, "feedback": "Problem-solution flow exists but the market stats section drags." },
+            { "criterion": "Audience Connection", "score": 7, "feedback": "You feel authentic — lean into that more." }
+          ]
+        },
+        {
+          "id": "simon-sinek",
+          "name": "Simon Sinek",
+          "emoji": "🔵",
+          "role": "coach",
+          "score": 6.2,
+          "top_concern": "Start with WHY anglers struggle — not with billion-dollar market stats.",
+          "criteria": [
+            { "criterion": "Vocal Delivery", "score": 6, "feedback": "Confident tone, but the opening lacks an emotional hook." },
+            { "criterion": "Body Language", "score": 7, "feedback": "Present and grounded — good foundation." },
+            { "criterion": "Structure", "score": 5, "feedback": "You lead with WHAT and HOW but skip the WHY entirely." },
+            { "criterion": "Audience Connection", "score": 7, "feedback": "Passion comes through — channel it into a story." }
+          ]
+        }
+      ]
+    },
+    {
+      "role": "end_user",
+      "avg_score": 5.3,
+      "personas": [
+        {
+          "id": "end_user_0",
+          "name": "recreational freshwater anglers",
+          "emoji": "👤",
+          "role": "end_user",
+          "score": 5.5,
+          "top_concern": "I'd try it if the price is right, but I can't tell if it actually works better.",
+          "criteria": [
+            { "criterion": "Problem Relevance", "score": 6, "feedback": "Lure action matters — I get why vibration helps." },
+            { "criterion": "Product Appeal", "score": 5, "feedback": "Looks interesting but I need to see it in the water." },
+            { "criterion": "Value for Money", "score": 5, "feedback": "No price mentioned — hard to judge." },
+            { "criterion": "Trust", "score": 5, "feedback": "No reviews, demos, or field tests shown." }
+          ]
+        },
+        {
+          "id": "end_user_1",
+          "name": "weekend bass fishermen",
+          "emoji": "👥",
+          "role": "end_user",
+          "score": 5.0,
+          "top_concern": "Bass anglers are picky — prove this beats a Zara Spook.",
+          "criteria": [
+            { "criterion": "Problem Relevance", "score": 6, "feedback": "Imitating injured baitfish is a real need." },
+            { "criterion": "Product Appeal", "score": 5, "feedback": "Motor-powered lure is cool but battery life?" },
+            { "criterion": "Value for Money", "score": 4, "feedback": "Premium lures need premium proof." },
+            { "criterion": "Trust", "score": 5, "feedback": "Show me a catch video and I'm listening." }
+          ]
+        },
+        {
+          "id": "end_user_2",
+          "name": "sport fishing enthusiasts",
+          "emoji": "🧑‍💼",
+          "role": "end_user",
+          "score": 5.5,
+          "top_concern": "Enthusiasts want specs — weight, depth, battery, action pattern.",
+          "criteria": [
+            { "criterion": "Problem Relevance", "score": 6, "feedback": "Realistic action is something we care about." },
+            { "criterion": "Product Appeal", "score": 5, "feedback": "Unique coloring is mentioned but not shown." },
+            { "criterion": "Value for Money", "score": 5, "feedback": "Can't evaluate without pricing." },
+            { "criterion": "Trust", "score": 6, "feedback": "Presenter seems genuine at least." }
+          ]
+        }
+      ]
+    }
+  ],
+  "consolidated": {
+    "items": [
+      {
+        "point": "Market size claims ($46B total, $30B lures) appear inflated and unsourced — fix or remove before pitching to investors.",
+        "type": "weakness",
+        "raised_by": ["Mark Cuban", "Kevin O'Leary", "Warren Buffett"],
+        "priority": "high"
+      },
+      {
+        "point": "Named retail partners (Gander Mountain, Field & Stream) are outdated — update go-to-market strategy.",
+        "type": "weakness",
+        "raised_by": ["Kevin O'Leary", "Mark Cuban"],
+        "priority": "high"
+      },
+      {
+        "point": "No unit economics, pricing, or financial model presented.",
+        "type": "weakness",
+        "raised_by": ["Kevin O'Leary", "Warren Buffett"],
+        "priority": "high"
+      },
+      {
+        "point": "Strong presenter energy and authentic passion come through clearly.",
+        "type": "strength",
+        "raised_by": ["Barbara Corcoran", "Vinh Giang", "Simon Sinek"],
+        "priority": "medium"
+      },
+      {
+        "point": "Product differentiation is unclear — a vibrating motor alone isn't a moat.",
+        "type": "weakness",
+        "raised_by": ["Mark Cuban", "Kevin O'Leary"],
+        "priority": "medium"
+      },
+      {
+        "point": "Open with the angler's problem (WHY), not billion-dollar statistics.",
+        "type": "weakness",
+        "raised_by": ["Simon Sinek", "Vinh Giang"],
+        "priority": "medium"
+      },
+      {
+        "point": "Modest $50K ask shows capital discipline.",
+        "type": "strength",
+        "raised_by": ["Barbara Corcoran", "Warren Buffett"],
+        "priority": "low"
+      }
+    ],
+    "overall_score": 4.8,
+    "one_line_verdict": "Enthusiastic pitch undermined by inflated market stats and missing financial fundamentals."
+  }
+}
