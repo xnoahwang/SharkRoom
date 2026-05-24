@@ -48,7 +48,7 @@ export function EstimateModal({
     const overBudget = estimate ? estimate.total > remaining : false
 
     return (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
             <div className="w-full max-w-md rounded-md border border-border bg-card shadow-2xl">
                 <div className="flex items-center justify-between px-5 py-4 border-b border-border/60">
                     <div className="flex items-center gap-2">
