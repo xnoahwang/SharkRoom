@@ -582,6 +582,15 @@ export default function Home() {
               <p className="text-lg text-muted-foreground max-w-xl">
                 Upload your pitch reel. Face AI judges, grounded fact-checks, and live Q&amp;A — Shark Tank energy, no fluff.
               </p>
+              <div className="max-w-xl flex items-start gap-3 border border-red-500/40 rounded-md px-3 py-2.5 bg-red-950/30">
+                <span className="text-red-400 text-base shrink-0 mt-0.5">🛡️</span>
+                <div className="space-y-0.5">
+                  <p className="text-xs font-semibold uppercase tracking-widest text-red-400">PIPEDA Notice</p>
+                  <p className="text-sm text-muted-foreground/90">
+                    By using Shark Room, you agree that your uploaded video and documents will be sent to Google Gemini for AI analysis. No data is stored on our servers.
+                  </p>
+                </div>
+              </div>
             </header>
           )}
 
