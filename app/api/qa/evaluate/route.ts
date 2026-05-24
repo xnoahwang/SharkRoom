@@ -208,7 +208,13 @@ export async function POST(req: NextRequest) {
 
         // Run summary and prosody (coach only) in parallel — both use the uploaded file
         const summaryPromise = model.generateContent([
-            `Summarize what this person said in their video response. Be concise and factual — 2-4 sentences. Do not evaluate, just summarize.`,
+            `Summarize ONLY the spoken words in this video response. Be concise and factual — 2-4 sentences capturing what was actually said out loud.
+
+IMPORTANT RULES:
+- If the person says nothing or is silent, return exactly: "No verbal response was given."
+- Do NOT describe facial expressions, body language, emotions, or appearance.
+- Do NOT infer feelings or mental states from visual cues.
+- Only transcribe and summarize spoken content.`,
             { fileData: { mimeType: videoFile.type, fileUri } },
         ])
 
