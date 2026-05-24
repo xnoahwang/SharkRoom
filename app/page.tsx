@@ -250,9 +250,13 @@ function FactCheckView({ data }: { data: AnalyzeResponse["factCheck"] }) {
   return (
     <div className="space-y-4">
       {/* Summary banner */}
-      <Card className={counts.disputed > 0 ? "border-red-200 bg-red-50" : "border-green-200 bg-green-50"}>
+      <Card className={
+        counts.disputed > 0 ? "border-red-200 bg-red-50"
+          : counts.partial > 0 ? "border-yellow-200 bg-yellow-50"
+            : "border-green-200 bg-green-50"
+      }>
         <CardContent className="pt-4 pb-4 flex items-center gap-4">
-          <span className="text-2xl">{counts.disputed > 0 ? "⚠️" : "✅"}</span>
+          <span className="text-2xl">{counts.disputed > 0 ? "⚠️" : counts.partial > 0 ? "⚠️" : "✅"}</span>
           <div className="flex-1">
             <p className="text-sm font-medium">{data.summary}</p>
           </div>
@@ -277,6 +281,12 @@ function FactCheckView({ data }: { data: AnalyzeResponse["factCheck"] }) {
                 </span>
                 <div className="space-y-1 min-w-0">
                   <p className="text-sm font-medium">&ldquo;{claim.claim}&rdquo;</p>
+                  {claim.found_value && (
+                    <p className="text-xs">
+                      <span className="text-muted-foreground">Sources report: </span>
+                      <span className="font-medium">{claim.found_value}</span>
+                    </p>
+                  )}
                   <p className="text-xs text-muted-foreground">{claim.explanation}</p>
                   {claim.source && (
                     <a href={claim.source} target="_blank" rel="noopener noreferrer"

@@ -146,7 +146,8 @@ export interface FactClaim {
   claim: string           // the specific claim extracted from the transcript
   verdict: FactVerdict
   explanation: string     // what was found
-  source?: string         // URL if available
+  found_value?: string    // the number or fact found in sources (if applicable)
+  source?: string         // deep-link URL to the specific source page
 }
 
 export interface FactCheckResult {
