@@ -127,6 +127,8 @@ function UploadZone({ onSubmit, state, errorMessage }: {
   }
 
   function handleVideoSelect(file: File) {
+    // Reset input value so the same file can be selected again after an error
+    if (videoInputRef.current) videoInputRef.current.value = ""
     onSubmit(file, contextText, contextPdf)
   }
 
@@ -383,8 +385,18 @@ export default function Home() {
   }
 
   async function handleSubmit(file: File, contextText: string, contextPdf: File | null) {
-    if (tokens.total >= tokenLimit) {
-      setError(`Token limit reached (${Math.round(tokens.total / 1000)}k / ${Math.round(tokenLimit / 1000)}k). Raise the limit to continue.`)
+    // Read limit fresh from sessionStorage in case user just updated it
+    let currentLimit = tokenLimit
+    try {
+      const saved = sessionStorage.getItem(TOKEN_LIMIT_KEY)
+      if (saved) {
+        const n = parseInt(saved, 10)
+        if (!Number.isNaN(n) && n > 0) currentLimit = n
+      }
+    } catch { /* ignore */ }
+
+    if (tokens.total >= currentLimit) {
+      setError(`Token limit reached (${Math.round(tokens.total / 1000)}k / ${Math.round(currentLimit / 1000)}k). Raise the limit to continue.`)
       setState("error")
       return
     }
@@ -425,6 +437,8 @@ export default function Home() {
     }
 
     // ── 3. Open the modal in "checking" state and run pre-screen + estimate ──
+    // Sync tokenLimit state with sessionStorage value before opening modal
+    if (currentLimit !== tokenLimit) setTokenLimit(currentLimit)
     setPending({ file, contextText, contextPdf, videoDurationSec: durationSec })
     setModalState("checking")
     setModalEstimate(null)
