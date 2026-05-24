@@ -246,6 +246,11 @@ function TurnHistory({ turns }: { turns: QATurn[] }) {
                                     👁 {t.gaze_report.eye_contact_pct}% eye contact
                                 </span>
                             )}
+                            {t.prosody_report && (
+                                <span className="text-sm text-muted-foreground">
+                                    🎙 {t.prosody_report.words_per_minute} wpm · pitch {t.prosody_report.pitch_variation}
+                                </span>
+                            )}
                         </div>
                         <p className="text-lg font-medium leading-snug">&ldquo;{t.question}&rdquo;</p>
                         <Separator />
@@ -336,6 +341,7 @@ export function QAPanel({ analysis, activeRoles, onTokens, isOverLimit }: {
                 on_topic: data.on_topic,
                 feedback: data.feedback,
                 gaze_report: gazeReport,
+                prosody_report: data.prosody_report ?? null,
             }
             setSession({ turns: [...session.turns, newTurn] })
             setLastFeedback({ on_topic: data.on_topic, feedback: data.feedback })

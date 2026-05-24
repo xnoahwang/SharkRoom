@@ -186,6 +186,20 @@ export interface GazeReport {
   frames_analyzed: number
 }
 
+// ─── Prosody report (vocal delivery measurements from QA video) ─────────────
+
+export interface ProsodyReport {
+  words_per_minute: number          // pace
+  pitch_variation: "low" | "medium" | "high"      // monotone vs varied
+  pause_count: number               // total intentional pauses (>500ms)
+  pause_variation: "low" | "medium" | "high"      // are pauses used dynamically?
+  volume_dynamics: "flat" | "moderate" | "wide"   // volume range across the answer
+  energy_level: "low" | "medium" | "high"
+  emphasized_words: string[]        // words audibly emphasized (max 5)
+  filler_words: number              // umm/uhh/like count
+  duration_sec: number
+}
+
 export interface QATurn {
   role: JudgeRole
   personaId: string | null
@@ -195,6 +209,7 @@ export interface QATurn {
   on_topic: boolean
   feedback: string
   gaze_report?: GazeReport | null
+  prosody_report?: ProsodyReport | null
 }
 
 export interface QASession {

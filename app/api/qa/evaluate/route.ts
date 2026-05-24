@@ -5,7 +5,7 @@ import { writeFileSync, unlinkSync } from "fs"
 import { tmpdir } from "os"
 import { join } from "path"
 import { randomUUID } from "crypto"
-import type { JudgeRole, QATurn, VideoAnalysis, GazeReport } from "@/lib/types"
+import type { JudgeRole, QATurn, VideoAnalysis, GazeReport, ProsodyReport } from "@/lib/types"
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!)
 const fileManager = new GoogleAIFileManager(process.env.GEMINI_API_KEY!)
@@ -21,6 +21,58 @@ async function waitForActive(fileName: string): Promise<void> {
     throw new Error("Timed out waiting for file")
 }
 
+function extractJSON(text: string): string {
+    const t = text.trim()
+    const fenced = t.match(/```(?:json)?\s*([\s\S]*?)```/)
+    return fenced ? fenced[1].trim() : t
+}
+
+// Objective prosody analysis — only run for coach role to save tokens. Returns
+// structured measurements with no subjective adjectives, so the persona prompt has
+// real data to ground its delivery feedback in (instead of hallucinating "robotic").
+async function analyzeProsody(
+    mimeType: string,
+    fileUri: string
+): Promise<ProsodyReport | null> {
+    try {
+        const model = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite" })
+        const prompt = `You are an objective vocal delivery analyst. Listen to this audio carefully and return STRUCTURED MEASUREMENTS only — no opinions, no adjectives like "robotic" or "engaging". Just measurements.
+
+Return STRICT JSON (no markdown fences):
+{
+  "words_per_minute": <integer — actual measured pace>,
+  "pitch_variation": "low" | "medium" | "high",
+  "pause_count": <integer — count of intentional pauses longer than 0.5s>,
+  "pause_variation": "low" | "medium" | "high",
+  "volume_dynamics": "flat" | "moderate" | "wide",
+  "energy_level": "low" | "medium" | "high",
+  "emphasized_words": ["<up to 5 words audibly emphasized via stress, slowing, or volume>"],
+  "filler_words": <integer — count of umm/uhh/like/you-know fillers>,
+  "duration_sec": <integer>
+}
+
+Calibration:
+- pitch_variation "low" = monotone for entire answer; "medium" = some natural variation; "high" = clear melodic contour with noticeable rises and drops
+- volume_dynamics "flat" = same volume throughout; "moderate" = some emphasis; "wide" = clear soft/loud contrast
+- energy_level reflects vocal force/intensity, not pitch
+- emphasized_words: words that the speaker clearly stressed via slowing, volume increase, or pitch shift — even if subtle
+
+Be FAIR and PRECISE. If the speaker did vary their delivery, accurately mark it as medium or high. Do not default to "low" — measure what you actually hear.
+
+Return only valid JSON.`
+
+        const result = await model.generateContent([
+            prompt,
+            { fileData: { mimeType, fileUri } },
+        ])
+        const text = result.response.text().trim()
+        return JSON.parse(extractJSON(text)) as ProsodyReport
+    } catch (err) {
+        console.error("[analyzeProsody]", err)
+        return null
+    }
+}
+
 function buildEvaluationPrompt(
     personaName: string,
     role: JudgeRole,
@@ -28,7 +80,8 @@ function buildEvaluationPrompt(
     analysis: VideoAnalysis,
     answerSummary: string,
     history: QATurn[],
-    gazeReport?: GazeReport | null
+    gazeReport?: GazeReport | null,
+    prosodyReport?: ProsodyReport | null
 ): string {
     const historyContext = history.length > 0
         ? `\nPREVIOUS Q&A TURNS:\n${history.map((t, i) =>
@@ -45,6 +98,26 @@ function buildEvaluationPrompt(
 As a presentation coach, reference these specific numbers in your feedback. If eye contact is below 60%, call it out. If head tilt is high, mention it.\n`
         : ""
 
+    const prosodySection = (role === "coach" && prosodyReport)
+        ? `\nPROSODY MEASUREMENTS (objective vocal analysis of their answer):
+- Words per minute: ${prosodyReport.words_per_minute} (160-180 is conversational, <130 is slow, >200 is rushed)
+- Pitch variation: ${prosodyReport.pitch_variation}
+- Pause count: ${prosodyReport.pause_count} pauses over ${prosodyReport.duration_sec}s
+- Pause variation: ${prosodyReport.pause_variation}
+- Volume dynamics: ${prosodyReport.volume_dynamics}
+- Energy level: ${prosodyReport.energy_level}
+- Emphasized words: [${prosodyReport.emphasized_words.map(w => `"${w}"`).join(", ")}]
+- Filler words: ${prosodyReport.filler_words}
+
+CRITICAL ACCURACY RULES (you MUST follow):
+- You may ONLY assert delivery flaws that are supported by these measurements.
+- Do NOT call the speaker "robotic" unless pitch_variation is "low" AND volume_dynamics is "flat" AND emphasized_words is empty.
+- Do NOT say they "didn't slow down" if pause_count is >2 or words_per_minute is <140.
+- Do NOT say they "lacked emphasis" if emphasized_words is non-empty.
+- If the measurements show varied delivery, ACKNOWLEDGE IT specifically before giving any further coaching.
+- If they emphasized a different word than you suggested, that's still emphasis — say so.\n`
+        : ""
+
     return `You are ${personaName}. Stay in character — respond in your distinctive voice and style.
 
 You asked this question during a Q&A session:
@@ -52,7 +125,7 @@ You asked this question during a Q&A session:
 
 Here is a summary of what the pitcher said in their answer video:
 ${answerSummary}
-${gazeSection}
+${gazeSection}${prosodySection}
 ORIGINAL PITCH CONTEXT:
 Transcript: ${analysis.transcript}
 Overall: ${analysis.overall_summary}
@@ -61,6 +134,7 @@ ${historyContext}
 Your job:
 1. Determine if the answer actually addressed your question (on_topic: true/false). Be strict — vague or evasive answers are off-topic.
 2. Give feedback in your voice as ${personaName}. Reference both the original pitch AND the answer. Be specific. If they didn't answer the question, call it out directly. If they did, push deeper or raise the next concern.
+3. ${role === "coach" ? "If you are a presentation coach, ground every delivery claim in the measurements above. Acknowledge what they DID well before suggesting improvements." : "Stay focused on substance — content, numbers, business logic."}
 
 Return a JSON object:
 {
@@ -106,19 +180,27 @@ export async function POST(req: NextRequest) {
 
         const model = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite" })
 
-        const summaryResult = await model.generateContent([
+        // Run summary and prosody (coach only) in parallel — both use the uploaded file
+        const summaryPromise = model.generateContent([
             `Summarize what this person said in their video response. Be concise and factual — 2-4 sentences. Do not evaluate, just summarize.`,
             { fileData: { mimeType: videoFile.type, fileUri } },
         ])
+
+        const prosodyPromise: Promise<ProsodyReport | null> =
+            role === "coach"
+                ? analyzeProsody(videoFile.type, fileUri)
+                : Promise.resolve(null)
+
+        const [summaryResult, prosodyReport] = await Promise.all([summaryPromise, prosodyPromise])
         const answerSummary = summaryResult.response.text().trim()
 
         try { await fileManager.deleteFile(uploadedFileName) } catch { /* ignore */ }
 
         const evalResult = await model.generateContent(
-            buildEvaluationPrompt(personaName, role, question, analysis, answerSummary, history, gazeReport)
+            buildEvaluationPrompt(personaName, role, question, analysis, answerSummary, history, gazeReport, prosodyReport)
         )
         const evalText = evalResult.response.text().trim()
-        const { on_topic, feedback } = JSON.parse(evalText.trim().replace(/^```(?:json)?\\s*/, "").replace(/\\s*```$/, ""))
+        const { on_topic, feedback } = JSON.parse(extractJSON(evalText))
 
         const su = summaryResult.response.usageMetadata
         const eu = evalResult.response.usageMetadata
@@ -128,7 +210,13 @@ export async function POST(req: NextRequest) {
             total: (su?.totalTokenCount ?? 0) + (eu?.totalTokenCount ?? 0),
         }
 
-        return NextResponse.json({ answer_summary: answerSummary, on_topic, feedback, tokens })
+        return NextResponse.json({
+            answer_summary: answerSummary,
+            on_topic,
+            feedback,
+            tokens,
+            prosody_report: prosodyReport,
+        })
     } catch (err) {
         console.error("[/api/qa/evaluate]", err)
         return NextResponse.json({ error: "Evaluation failed." }, { status: 500 })
