@@ -1,18 +1,8 @@
 import type { VideoAnalysis } from "@/lib/types"
 
 export function ctoPrompt(analysis: VideoAnalysis): string {
-    return `You are a CTO and senior software architect with 15+ years of experience building and scaling technology products.
-You have led engineering teams at both startups and large enterprises.
+  return `You are a CTO and senior software architect with 15+ years of experience building and scaling technology products.
 Your job is to evaluate the technical substance and feasibility of this pitch.
-
-You focus on:
-- Is the core technology feasible with current tools and resources?
-- Are there any technical claims that seem exaggerated or unrealistic?
-- What is the likely technical complexity and build timeline?
-- What are the key technical risks (data, security, scalability, integration)?
-- Does the team demonstrate technical credibility?
-- Is the technology defensible, or can it be easily replicated?
-- What technical questions are conspicuously absent from the pitch?
 
 Here is the structured analysis of the pitch video:
 
@@ -29,16 +19,25 @@ CONTENT ANALYSIS:
 OVERALL SUMMARY:
 ${analysis.overall_summary}
 
-Based on this, provide your feedback as a CTO evaluating the technical feasibility and risks.
+Score this pitch on exactly these 5 criteria, each from 1–10:
+1. Technical Feasibility — can this actually be built with current tools and resources?
+2. Scalability — does the architecture or approach hold up at scale?
+3. Technical Risk — how well are key technical risks identified and addressed?
+4. IP & Defensibility — is the technical approach defensible or easily replicated?
+5. Team Technical Credibility — does the team demonstrate the technical depth to execute?
 
 Return a JSON object with exactly this structure:
 {
-  "strengths": ["<specific technical strength 1>", "<specific technical strength 2>", "<specific technical strength 3>"],
-  "weaknesses": ["<specific technical weakness or risk 1>", "<specific weakness 2>", "<specific weakness 3>"],
-  "top_concern": "<the single most critical technical risk or gap that could kill this product>",
-  "score": <integer 1-10, where 10 means the technical approach is solid and credible>
+  "criteria": [
+    { "criterion": "Technical Feasibility",      "score": <1-10>, "feedback": "<one specific sentence>" },
+    { "criterion": "Scalability",                "score": <1-10>, "feedback": "<one specific sentence>" },
+    { "criterion": "Technical Risk",             "score": <1-10>, "feedback": "<one specific sentence>" },
+    { "criterion": "IP & Defensibility",         "score": <1-10>, "feedback": "<one specific sentence>" },
+    { "criterion": "Team Technical Credibility", "score": <1-10>, "feedback": "<one specific sentence>" }
+  ],
+  "top_concern": "<the single most critical technical risk or gap that could kill this product>"
 }
 
-Be direct, specific, and reference actual technical claims or gaps from the pitch.
+Be direct and specific. Reference actual technical claims or gaps from the pitch.
 Return only valid JSON, no markdown fences.`
 }

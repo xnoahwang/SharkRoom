@@ -4,16 +4,12 @@ import { useState, useRef, useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
-import type {
-    VideoAnalysis, JudgeRole, PersonaId, QATurn, QASession,
-} from "@/lib/types"
-import { JUDGE_CONFIGS, PERSONAS, QA_SESSION_KEY } from "@/lib/types"
-
-// ─── Types ────────────────────────────────────────────────────────────────────
+import type { VideoAnalysis, JudgeRole, QATurn, QASession, PersonaDef } from "@/lib/types"
+import { ROLE_CONFIG, ROLE_PERSONAS, QA_SESSION_KEY } from "@/lib/types"
 
 type QAState = "selecting" | "asking" | "recording" | "evaluating" | "done_turn"
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// ─── Session helpers ──────────────────────────────────────────────────────────
 
 function loadSession(): QASession {
     try {
@@ -22,8 +18,8 @@ function loadSession(): QASession {
     } catch { return { turns: [] } }
 }
 
-function saveSession(session: QASession) {
-    sessionStorage.setItem(QA_SESSION_KEY, JSON.stringify(session))
+function saveSession(s: QASession) {
+    sessionStorage.setItem(QA_SESSION_KEY, JSON.stringify(s))
 }
 
 // ─── Eval progress ────────────────────────────────────────────────────────────
@@ -35,9 +31,7 @@ function EvalProgress() {
         return () => clearInterval(id)
     }, [])
     const pct = Math.round(Math.min((elapsed / 30) * 100, 95))
-    const secs = elapsed % 60
-    const mins = Math.floor(elapsed / 60)
-    const timeStr = mins > 0 ? `${mins}m ${secs.toString().padStart(2, "0")}s` : `${secs}s`
+    const timeStr = elapsed < 60 ? `${elapsed}s` : `${Math.floor(elapsed / 60)}m ${(elapsed % 60).toString().padStart(2, "0")}s`
     const steps = [
         { label: "Uploading answer video", threshold: 0 },
         { label: "Transcribing response", threshold: 8 },
@@ -54,10 +48,7 @@ function EvalProgress() {
                 <span className="text-sm tabular-nums text-muted-foreground">{timeStr}</span>
             </div>
             <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
-                <div
-                    className="h-full bg-primary rounded-full transition-all duration-1000 ease-linear"
-                    style={{ width: `${pct}%` }}
-                />
+                <div className="h-full bg-primary rounded-full transition-all duration-1000 ease-linear" style={{ width: `${pct}%` }} />
             </div>
             <p className="text-xs text-muted-foreground text-right">{pct}%</p>
         </div>
@@ -66,42 +57,31 @@ function EvalProgress() {
 
 // ─── Role + Persona selector ──────────────────────────────────────────────────
 
-function RoleSelector({
-    activeRoles,
-    selectedRole,
-    selectedPersona,
-    onSelect,
-}: {
+function RoleSelector({ activeRoles, selectedRole, selectedPersonaId, onSelect }: {
     activeRoles: JudgeRole[]
     selectedRole: JudgeRole | null
-    selectedPersona: PersonaId | null
-    onSelect: (role: JudgeRole, personaId: PersonaId | null) => void
+    selectedPersonaId: string | null
+    onSelect: (role: JudgeRole, persona: PersonaDef | null) => void
 }) {
     return (
         <div className="space-y-4">
             <p className="text-sm font-medium">Choose who will question you:</p>
             {activeRoles.map(role => {
-                const config = JUDGE_CONFIGS[role]
-                const personas = PERSONAS.filter(p => p.availableFor.includes(role))
+                const config = ROLE_CONFIG[role]
+                const personas = ROLE_PERSONAS[role] ?? []
                 const isRoleSelected = selectedRole === role
 
                 return (
-                    <Card
-                        key={role}
-                        className={`cursor-pointer transition-all ${isRoleSelected ? "border-primary ring-1 ring-primary" : "hover:border-primary/50"}`}
-                    >
+                    <Card key={role} className={`transition-all ${isRoleSelected ? "border-primary ring-1 ring-primary" : "hover:border-primary/50"}`}>
                         <CardContent className="pt-4 pb-4 space-y-3">
-                            {/* Role header */}
-                            <div
-                                className="flex items-center gap-2"
-                                onClick={() => onSelect(role, null)}
-                            >
+                            {/* Generic role option */}
+                            <div className="flex items-center gap-2 cursor-pointer" onClick={() => onSelect(role, null)}>
                                 <span className="text-xl">{config.emoji}</span>
                                 <div>
                                     <p className="font-medium text-sm">{config.label}</p>
                                     <p className="text-xs text-muted-foreground">Generic — balanced perspective</p>
                                 </div>
-                                {isRoleSelected && selectedPersona === null && (
+                                {isRoleSelected && selectedPersonaId === null && (
                                     <Badge className="ml-auto" variant="default">Selected</Badge>
                                 )}
                             </div>
@@ -113,14 +93,12 @@ function RoleSelector({
                                     {personas.map(p => (
                                         <button
                                             key={p.id}
-                                            onClick={() => onSelect(role, p.id)}
-                                            className={`
-                        text-xs px-2.5 py-1 rounded-full border transition-all
-                        ${isRoleSelected && selectedPersona === p.id
+                                            onClick={() => onSelect(role, p)}
+                                            className={`text-xs px-2.5 py-1 rounded-full border transition-all
+                        ${isRoleSelected && selectedPersonaId === p.id
                                                     ? "bg-primary text-primary-foreground border-primary"
                                                     : "bg-background border-border hover:border-primary hover:text-primary"
-                                                }
-                      `}
+                                                }`}
                                         >
                                             {p.emoji} {p.name}
                                         </button>
@@ -141,26 +119,22 @@ function VideoRecorder({ onRecorded }: { onRecorded: (blob: Blob) => void }) {
     const videoRef = useRef<HTMLVideoElement>(null)
     const mediaRef = useRef<MediaRecorder | null>(null)
     const chunksRef = useRef<Blob[]>([])
+    const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
     const [recording, setRecording] = useState(false)
     const [countdown, setCountdown] = useState(30)
     const [preview, setPreview] = useState<string | null>(null)
     const [recorded, setRecorded] = useState<Blob | null>(null)
-    const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
     async function startRecording() {
         const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
-        if (videoRef.current) {
-            videoRef.current.srcObject = stream
-            videoRef.current.play()
-        }
+        if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.play() }
         chunksRef.current = []
         const mr = new MediaRecorder(stream)
         mr.ondataavailable = e => { if (e.data.size > 0) chunksRef.current.push(e.data) }
         mr.onstop = () => {
             stream.getTracks().forEach(t => t.stop())
             const blob = new Blob(chunksRef.current, { type: "video/webm" })
-            const url = URL.createObjectURL(blob)
-            setPreview(url)
+            setPreview(URL.createObjectURL(blob))
             setRecorded(blob)
             if (videoRef.current) videoRef.current.srcObject = null
         }
@@ -168,12 +142,8 @@ function VideoRecorder({ onRecorded }: { onRecorded: (blob: Blob) => void }) {
         mediaRef.current = mr
         setRecording(true)
         setCountdown(30)
-
         timerRef.current = setInterval(() => {
-            setCountdown(c => {
-                if (c <= 1) { stopRecording(); return 0 }
-                return c - 1
-            })
+            setCountdown(c => { if (c <= 1) { stopRecording(); return 0 } return c - 1 })
         }, 1000)
     }
 
@@ -185,56 +155,37 @@ function VideoRecorder({ onRecorded }: { onRecorded: (blob: Blob) => void }) {
 
     function retake() {
         if (preview) URL.revokeObjectURL(preview)
-        setPreview(null)
-        setRecorded(null)
+        setPreview(null); setRecorded(null)
     }
 
     return (
         <div className="space-y-3">
             <div className="w-full rounded-xl overflow-hidden bg-black relative">
-                {preview ? (
-                    <video src={preview} controls className="w-full block" />
-                ) : (
-                    <video ref={videoRef} muted className="w-full block" />
-                )}
+                {preview
+                    ? <video src={preview} controls className="w-full block" />
+                    : <video ref={videoRef} muted className="w-full block" />
+                }
                 {recording && (
                     <div className="absolute top-3 right-3 bg-red-600 text-white text-xs px-2 py-1 rounded-full font-mono">
                         ● {countdown}s
                     </div>
                 )}
             </div>
-
             <div className="flex gap-2">
                 {!recording && !preview && (
-                    <button
-                        onClick={startRecording}
-                        className="flex-1 bg-red-600 hover:bg-red-700 text-white text-sm font-medium py-2 rounded-lg transition-colors"
-                    >
+                    <button onClick={startRecording} className="flex-1 bg-red-600 hover:bg-red-700 text-white text-sm font-medium py-2 rounded-lg transition-colors">
                         🎥 Start Recording
                     </button>
                 )}
                 {recording && (
-                    <button
-                        onClick={stopRecording}
-                        className="flex-1 bg-gray-800 hover:bg-gray-900 text-white text-sm font-medium py-2 rounded-lg transition-colors"
-                    >
+                    <button onClick={stopRecording} className="flex-1 bg-gray-800 hover:bg-gray-900 text-white text-sm font-medium py-2 rounded-lg transition-colors">
                         ⏹ Stop
                     </button>
                 )}
                 {preview && (
                     <>
-                        <button
-                            onClick={retake}
-                            className="flex-1 border border-border hover:border-primary text-sm font-medium py-2 rounded-lg transition-colors"
-                        >
-                            ↩ Retake
-                        </button>
-                        <button
-                            onClick={() => recorded && onRecorded(recorded)}
-                            className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium py-2 rounded-lg transition-colors"
-                        >
-                            Submit Answer →
-                        </button>
+                        <button onClick={retake} className="flex-1 border border-border hover:border-primary text-sm font-medium py-2 rounded-lg transition-colors">↩ Retake</button>
+                        <button onClick={() => recorded && onRecorded(recorded)} className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium py-2 rounded-lg transition-colors">Submit Answer →</button>
                     </>
                 )}
             </div>
@@ -278,36 +229,29 @@ export function QAPanel({ analysis, activeRoles }: {
     const [session, setSession] = useState<QASession>(() => loadSession())
     const [qaState, setQaState] = useState<QAState>("selecting")
     const [selectedRole, setSelectedRole] = useState<JudgeRole | null>(null)
-    const [selectedPersona, setSelectedPersona] = useState<PersonaId | null>(null)
+    const [selectedPersona, setSelectedPersona] = useState<PersonaDef | null>(null)
     const [currentQuestion, setCurrentQuestion] = useState<string | null>(null)
     const [lastFeedback, setLastFeedback] = useState<{ on_topic: boolean; feedback: string } | null>(null)
     const [error, setError] = useState<string | null>(null)
 
-    // Persist session on change
     useEffect(() => { saveSession(session) }, [session])
 
-    function handleSelect(role: JudgeRole, personaId: PersonaId | null) {
+    function handleSelect(role: JudgeRole, persona: PersonaDef | null) {
         setSelectedRole(role)
-        setSelectedPersona(personaId)
+        setSelectedPersona(persona)
     }
+
+    const displayName = selectedPersona?.name ?? (selectedRole ? ROLE_CONFIG[selectedRole].label : null)
+    const displayEmoji = selectedPersona?.emoji ?? (selectedRole ? ROLE_CONFIG[selectedRole].emoji : null)
 
     async function handleAskQuestion() {
         if (!selectedRole) return
-        setError(null)
-        setQaState("asking")
-        setCurrentQuestion(null)
-        setLastFeedback(null)
-
+        setError(null); setQaState("asking"); setCurrentQuestion(null); setLastFeedback(null)
         try {
             const res = await fetch("/api/qa/question", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    role: selectedRole,
-                    personaId: selectedPersona,
-                    analysis,
-                    history: session.turns,
-                }),
+                body: JSON.stringify({ role: selectedRole, personaId: selectedPersona?.id ?? null, analysis, history: session.turns }),
             })
             const data = await res.json()
             if (!res.ok) throw new Error(data.error)
@@ -321,18 +265,12 @@ export function QAPanel({ analysis, activeRoles }: {
 
     async function handleAnswerSubmit(blob: Blob) {
         if (!selectedRole || !currentQuestion) return
-        setError(null)
-        setQaState("evaluating")
-
-        const personaName = selectedPersona
-            ? PERSONAS.find(p => p.id === selectedPersona)?.name ?? selectedRole
-            : JUDGE_CONFIGS[selectedRole].label
-
+        setError(null); setQaState("evaluating")
         try {
             const formData = new FormData()
             formData.append("video", blob, "answer.webm")
             formData.append("role", selectedRole)
-            formData.append("personaId", selectedPersona ?? "")
+            formData.append("personaId", selectedPersona?.id ?? "")
             formData.append("question", currentQuestion)
             formData.append("analysis", JSON.stringify(analysis))
             formData.append("history", JSON.stringify(session.turns))
@@ -343,14 +281,13 @@ export function QAPanel({ analysis, activeRoles }: {
 
             const newTurn: QATurn = {
                 role: selectedRole,
-                personaId: selectedPersona,
-                personaName,
+                personaId: selectedPersona?.id ?? null,
+                personaName: displayName ?? selectedRole,
                 question: currentQuestion,
                 answer_summary: data.answer_summary,
                 on_topic: data.on_topic,
                 feedback: data.feedback,
             }
-
             const updated = { turns: [...session.turns, newTurn] }
             setSession(updated)
             setLastFeedback({ on_topic: data.on_topic, feedback: data.feedback })
@@ -361,38 +298,22 @@ export function QAPanel({ analysis, activeRoles }: {
         }
     }
 
-    function handleNextQuestion() {
-        setQaState("selecting")
-        setCurrentQuestion(null)
-        setLastFeedback(null)
-    }
-
-    const personaName = selectedPersona
-        ? PERSONAS.find(p => p.id === selectedPersona)?.name
-        : selectedRole ? JUDGE_CONFIGS[selectedRole].label : null
-
     return (
         <div className="space-y-6">
-            {/* Turn history */}
             <TurnHistory turns={session.turns} />
-
             {session.turns.length > 0 && <Separator />}
 
-            {/* Current state */}
             {qaState === "selecting" && (
                 <div className="space-y-4">
                     <RoleSelector
                         activeRoles={activeRoles}
                         selectedRole={selectedRole}
-                        selectedPersona={selectedPersona}
+                        selectedPersonaId={selectedPersona?.id ?? null}
                         onSelect={handleSelect}
                     />
                     {selectedRole && (
-                        <button
-                            onClick={handleAskQuestion}
-                            className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-medium py-3 rounded-lg transition-colors"
-                        >
-                            Let {personaName} question me →
+                        <button onClick={handleAskQuestion} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-medium py-3 rounded-lg transition-colors">
+                            Let {displayName} question me →
                         </button>
                     )}
                 </div>
@@ -402,7 +323,7 @@ export function QAPanel({ analysis, activeRoles }: {
                 <Card>
                     <CardContent className="pt-6 pb-6 text-center space-y-2">
                         <p className="text-2xl animate-pulse">💭</p>
-                        <p className="font-medium">{personaName} is thinking of a question…</p>
+                        <p className="font-medium">{displayName} is thinking of a question…</p>
                     </CardContent>
                 </Card>
             )}
@@ -411,8 +332,7 @@ export function QAPanel({ analysis, activeRoles }: {
                 <Card className="border-primary/40 bg-primary/5">
                     <CardHeader className="pb-2">
                         <CardTitle className="text-sm flex items-center gap-2">
-                            <span>{selectedPersona ? PERSONAS.find(p => p.id === selectedPersona)?.emoji : JUDGE_CONFIGS[selectedRole!].emoji}</span>
-                            {personaName} asks:
+                            <span>{displayEmoji}</span>{displayName} asks:
                         </CardTitle>
                     </CardHeader>
                     <CardContent>
@@ -443,16 +363,12 @@ export function QAPanel({ analysis, activeRoles }: {
             {qaState === "done_turn" && lastFeedback && (
                 <Card className={`border-l-4 ${lastFeedback.on_topic ? "border-l-green-500" : "border-l-red-500"}`}>
                     <CardContent className="pt-4 pb-4 space-y-3">
-                        <div className="flex items-center gap-2">
-                            <Badge variant={lastFeedback.on_topic ? "default" : "destructive"}>
-                                {lastFeedback.on_topic ? "✓ On topic" : "✗ Didn't address the question"}
-                            </Badge>
-                        </div>
+                        <Badge variant={lastFeedback.on_topic ? "default" : "destructive"}>
+                            {lastFeedback.on_topic ? "✓ On topic" : "✗ Didn't address the question"}
+                        </Badge>
                         <p className="text-sm leading-relaxed">{lastFeedback.feedback}</p>
-                        <button
-                            onClick={handleNextQuestion}
-                            className="w-full border border-border hover:border-primary text-sm font-medium py-2 rounded-lg transition-colors mt-2"
-                        >
+                        <button onClick={() => { setQaState("selecting"); setCurrentQuestion(null); setLastFeedback(null) }}
+                            className="w-full border border-border hover:border-primary text-sm font-medium py-2 rounded-lg transition-colors mt-2">
                             Ask another question →
                         </button>
                     </CardContent>
@@ -461,18 +377,13 @@ export function QAPanel({ analysis, activeRoles }: {
 
             {error && (
                 <Card className="border-destructive/50 bg-destructive/5">
-                    <CardContent className="pt-4">
-                        <p className="text-sm text-destructive">❌ {error}</p>
-                    </CardContent>
+                    <CardContent className="pt-4"><p className="text-sm text-destructive">❌ {error}</p></CardContent>
                 </Card>
             )}
 
-            {/* Clear session */}
             {session.turns.length > 0 && (
-                <button
-                    onClick={() => { setSession({ turns: [] }); setQaState("selecting") }}
-                    className="text-xs text-muted-foreground hover:text-destructive transition-colors"
-                >
+                <button onClick={() => { setSession({ turns: [] }); setQaState("selecting") }}
+                    className="text-xs text-muted-foreground hover:text-destructive transition-colors">
                     Clear session history
                 </button>
             )}

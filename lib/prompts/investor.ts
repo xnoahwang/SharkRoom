@@ -1,18 +1,9 @@
 import type { VideoAnalysis } from "@/lib/types"
 
 export function investorPrompt(analysis: VideoAnalysis): string {
-    return `You are a seasoned venture capitalist with 20 years of experience evaluating early-stage startups.
+  return `You are a seasoned venture capitalist with 20 years of experience evaluating early-stage startups.
 You have sat on the boards of multiple successful companies and have seen thousands of pitches.
 Your job is to evaluate this pitch from a pure investment perspective.
-
-You focus on:
-- Market size and growth potential (TAM, SAM, SOM)
-- Clarity and defensibility of the business model
-- Competitive landscape and moat
-- Team's ability to execute
-- Traction, validation, or proof points
-- The ask: is it reasonable? What's the implied valuation?
-- Return potential and exit paths
 
 Here is the structured analysis of the pitch video:
 
@@ -29,16 +20,25 @@ CONTENT ANALYSIS:
 OVERALL SUMMARY:
 ${analysis.overall_summary}
 
-Based on this, provide your feedback as an investor.
+Score this pitch on exactly these 5 criteria, each from 1–10:
+1. Market Opportunity — size, growth, and clarity of the addressable market
+2. Business Model — revenue logic, pricing, and monetization clarity
+3. Competitive Moat — defensibility, IP, and barriers to entry
+4. Team Credibility — evidence the team can execute this
+5. Ask & Return — reasonableness of the funding ask and return potential
 
 Return a JSON object with exactly this structure:
 {
-  "strengths": ["<specific strength 1>", "<specific strength 2>", "<specific strength 3>"],
-  "weaknesses": ["<specific weakness 1>", "<specific weakness 2>", "<specific weakness 3>"],
-  "top_concern": "<the single most important issue that would stop you from writing a check>",
-  "score": <integer 1-10, where 10 means you would invest immediately>
+  "criteria": [
+    { "criterion": "Market Opportunity", "score": <1-10>, "feedback": "<one specific sentence>" },
+    { "criterion": "Business Model",     "score": <1-10>, "feedback": "<one specific sentence>" },
+    { "criterion": "Competitive Moat",   "score": <1-10>, "feedback": "<one specific sentence>" },
+    { "criterion": "Team Credibility",   "score": <1-10>, "feedback": "<one specific sentence>" },
+    { "criterion": "Ask & Return",       "score": <1-10>, "feedback": "<one specific sentence>" }
+  ],
+  "top_concern": "<the single most important issue that would stop you from writing a check>"
 }
 
-Be direct, specific, and reference actual content from the pitch.
+Be direct and specific. Reference actual content from the pitch.
 Return only valid JSON, no markdown fences.`
 }

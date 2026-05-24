@@ -1,20 +1,9 @@
 import type { VideoAnalysis } from "@/lib/types"
 
-export function endUserPrompt(analysis: VideoAnalysis): string {
-    return `You are a typical end user of the product being pitched. 
-Based on the pitch, you have been identified as: ${analysis.end_user_description}.
+export function endUserPrompt(analysis: VideoAnalysis, userType: string): string {
+  return `You are a specific type of end user of the product being pitched: ${userType}.
 
 You are NOT an investor or a technical expert. You are the person who would actually use this product day-to-day.
-Your job is to evaluate this pitch from the perspective of someone who might buy or use this product.
-
-You focus on:
-- Does this product solve a real, painful problem you actually experience?
-- Is the value proposition clear and compelling to someone like you?
-- Would you trust this product and this team to deliver?
-- What would make you hesitant to adopt it?
-- Is the pricing (if mentioned) reasonable for the value delivered?
-- What questions would you need answered before saying yes?
-- Does the pitch speak your language, or does it feel like it's talking past you?
 
 Here is the structured analysis of the pitch video:
 
@@ -31,16 +20,25 @@ CONTENT ANALYSIS:
 OVERALL SUMMARY:
 ${analysis.overall_summary}
 
-Based on this, provide your feedback as the end user described above.
+Score this pitch on exactly these 5 criteria, each from 1–10, from the perspective of ${userType}:
+1. Problem Relevance — does this solve a real, painful problem you actually experience?
+2. Solution Clarity — do you clearly understand what the product does and how to use it?
+3. Willingness to Pay — based on what was said, would you pay for this?
+4. Trust & Credibility — do you trust this team to deliver a product that works?
+5. Ease of Adoption — how easy would it be to switch to or start using this product?
 
 Return a JSON object with exactly this structure:
 {
-  "strengths": ["<specific thing that resonates with you as a user 1>", "<specific thing 2>", "<specific thing 3>"],
-  "weaknesses": ["<specific concern or gap from a user perspective 1>", "<specific concern 2>", "<specific concern 3>"],
-  "top_concern": "<the single biggest reason you would hesitate to adopt this product>",
-  "score": <integer 1-10, where 10 means you would sign up immediately>
+  "criteria": [
+    { "criterion": "Problem Relevance",  "score": <1-10>, "feedback": "<one specific sentence from your perspective as ${userType}>" },
+    { "criterion": "Solution Clarity",   "score": <1-10>, "feedback": "<one specific sentence>" },
+    { "criterion": "Willingness to Pay", "score": <1-10>, "feedback": "<one specific sentence>" },
+    { "criterion": "Trust & Credibility","score": <1-10>, "feedback": "<one specific sentence>" },
+    { "criterion": "Ease of Adoption",   "score": <1-10>, "feedback": "<one specific sentence>" }
+  ],
+  "top_concern": "<the single biggest reason you as ${userType} would hesitate to adopt this product>"
 }
 
-Be direct, specific, and speak from the perspective of ${analysis.end_user_description}.
+Speak authentically from the perspective of ${userType}.
 Return only valid JSON, no markdown fences.`
 }

@@ -5,10 +5,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import type { AnalyzeResponse, JudgeFeedback, FeedbackItem, PersonaConfig, PersonaId, JudgeRole } from "@/lib/types"
-import { PERSONAS, JUDGE_CONFIGS } from "@/lib/types"
+import type {
+  AnalyzeResponse, RoleGroup, PersonaFeedback, FeedbackItem, JudgeRole,
+} from "@/lib/types"
+import { ROLE_CONFIG, ANALYSIS_SESSION_KEY } from "@/lib/types"
 import { QAPanel } from "@/components/qa-panel"
-import { ANALYSIS_SESSION_KEY } from "@/lib/types"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -36,7 +37,6 @@ const ESTIMATED_DURATION = 75
 
 function AnalyzingIndicator() {
   const [elapsed, setElapsed] = useState(0)
-
   useEffect(() => {
     const id = setInterval(() => setElapsed(s => s + 1), 1000)
     return () => clearInterval(id)
@@ -78,11 +78,7 @@ function AnalyzingIndicator() {
 
 // ─── Upload zone ──────────────────────────────────────────────────────────────
 
-function UploadZone({
-  onFile,
-  isLoading,
-  state,
-}: {
+function UploadZone({ onFile, isLoading, state }: {
   onFile: (f: File) => void
   isLoading: boolean
   state: State
@@ -100,9 +96,7 @@ function UploadZone({
       <div className="border-2 border-dashed border-muted rounded-xl px-10 py-8 space-y-4">
         <div className="text-center">
           <p className="font-medium text-lg">Analyzing your pitch…</p>
-          <p className="text-sm text-muted-foreground mt-1">
-            Sit tight — judges are reviewing your video
-          </p>
+          <p className="text-sm text-muted-foreground mt-1">Sit tight — judges are reviewing your video</p>
         </div>
         <AnalyzingIndicator />
       </div>
@@ -150,12 +144,8 @@ function ScoreRing({ score }: { score: number }) {
     <div className="relative w-20 h-20 flex items-center justify-center">
       <svg className="absolute inset-0 -rotate-90" width="80" height="80">
         <circle cx="40" cy="40" r={r} fill="none" stroke="#e5e7eb" strokeWidth="6" />
-        <circle
-          cx="40" cy="40" r={r} fill="none"
-          stroke={color} strokeWidth="6"
-          strokeDasharray={`${dash} ${circ}`}
-          strokeLinecap="round"
-        />
+        <circle cx="40" cy="40" r={r} fill="none" stroke={color} strokeWidth="6"
+          strokeDasharray={`${dash} ${circ}`} strokeLinecap="round" />
       </svg>
       <div className="text-center">
         <span className={`text-lg font-bold ${scoreColor(score)}`}>{score}</span>
@@ -165,126 +155,83 @@ function ScoreRing({ score }: { score: number }) {
   )
 }
 
-// ─── Judge card ───────────────────────────────────────────────────────────────
+// ─── Persona card ─────────────────────────────────────────────────────────────
 
-function JudgeCard({ judge, analysis }: { judge: JudgeFeedback; analysis: AnalyzeResponse["analysis"] }) {
-  const [personaFeedback, setPersonaFeedback] = useState<string | null>(null)
-  const [activePersona, setActivePersona] = useState<PersonaId | null>(null)
-  const [loadingPersona, setLoadingPersona] = useState<PersonaId | null>(null)
-
-  const availablePersonas = PERSONAS.filter(p => p.availableFor.includes(judge.role))
-
-  async function handlePersona(persona: PersonaConfig) {
-    if (activePersona === persona.id) {
-      // toggle off
-      setActivePersona(null)
-      setPersonaFeedback(null)
-      return
-    }
-    setLoadingPersona(persona.id)
-    setActivePersona(persona.id)
-    setPersonaFeedback(null)
-    try {
-      const res = await fetch("/api/persona", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ personaId: persona.id, analysis }),
-      })
-      const data = await res.json()
-      setPersonaFeedback(data.feedback)
-    } catch {
-      setPersonaFeedback("Failed to load persona feedback.")
-    } finally {
-      setLoadingPersona(null)
-    }
-  }
-
+function PersonaCard({ persona }: { persona: PersonaFeedback }) {
   return (
-    <Card className="h-full">
+    <Card>
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="text-2xl">{judge.emoji}</span>
-            <CardTitle className="text-base">{judge.label}</CardTitle>
+            <span className="text-2xl">{persona.emoji}</span>
+            <div>
+              <CardTitle className="text-base">{persona.name}</CardTitle>
+            </div>
           </div>
-          <ScoreRing score={judge.score} />
+          <ScoreRing score={persona.score} />
         </div>
         <p className="text-xs text-muted-foreground mt-1 italic">
-          &ldquo;{judge.top_concern}&rdquo;
+          &ldquo;{persona.top_concern}&rdquo;
         </p>
-
-        {/* Persona buttons */}
-        {availablePersonas.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 mt-3 pt-3 border-t border-border">
-            <span className="text-xs text-muted-foreground self-center mr-1">Ask as:</span>
-            {availablePersonas.map(p => (
-              <button
-                key={p.id}
-                onClick={() => handlePersona(p)}
-                disabled={loadingPersona !== null}
-                className={`
-                  text-xs px-2.5 py-1 rounded-full border transition-all
-                  ${activePersona === p.id
-                    ? "bg-primary text-primary-foreground border-primary"
-                    : "bg-background border-border hover:border-primary hover:text-primary"
-                  }
-                  ${loadingPersona === p.id ? "animate-pulse" : ""}
-                  disabled:opacity-50 disabled:cursor-not-allowed
-                `}
-              >
-                {p.emoji} {p.name}
-              </button>
-            ))}
-          </div>
-        )}
       </CardHeader>
-
-      <CardContent className="space-y-4">
-        {/* Persona feedback */}
-        {activePersona && (
-          <div className="rounded-lg bg-muted/50 border border-border p-4">
-            {loadingPersona ? (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground animate-pulse">
-                <span>⏳</span>
-                <span>Getting {PERSONAS.find(p => p.id === activePersona)?.name}&apos;s take…</span>
-              </div>
-            ) : personaFeedback ? (
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-primary mb-2">
-                  {PERSONAS.find(p => p.id === activePersona)?.emoji}{" "}
-                  {PERSONAS.find(p => p.id === activePersona)?.name} says:
-                </p>
-                <p className="text-sm leading-relaxed whitespace-pre-wrap">{personaFeedback}</p>
-              </div>
-            ) : null}
+      <CardContent className="space-y-3">
+        {persona.criteria.map((c, i) => (
+          <div key={i} className="space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium">{c.criterion}</span>
+              <span className={`text-xs font-bold tabular-nums ${scoreColor(c.score)}`}>{c.score}/10</span>
+            </div>
+            <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all"
+                style={{
+                  width: `${c.score * 10}%`,
+                  backgroundColor: c.score >= 7 ? "#16a34a" : c.score >= 5 ? "#ca8a04" : "#dc2626",
+                }}
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">{c.feedback}</p>
           </div>
-        )}
-
-        {/* Generic feedback */}
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-green-700 mb-2">Strengths</p>
-          <ul className="space-y-1">
-            {judge.strengths.map((s, i) => (
-              <li key={i} className="text-sm flex gap-2">
-                <span className="text-green-500 mt-0.5 shrink-0">✓</span>
-                <span>{s}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-red-700 mb-2">Weaknesses</p>
-          <ul className="space-y-1">
-            {judge.weaknesses.map((w, i) => (
-              <li key={i} className="text-sm flex gap-2">
-                <span className="text-red-500 mt-0.5 shrink-0">✗</span>
-                <span>{w}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        ))}
       </CardContent>
     </Card>
+  )
+}
+
+// ─── Role group view ──────────────────────────────────────────────────────────
+
+function RoleGroupView({ group }: { group: RoleGroup }) {
+  const [activeIdx, setActiveIdx] = useState(0)
+  const active = group.personas[activeIdx]
+
+  return (
+    <div className="space-y-4">
+      {/* Persona switcher */}
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="text-xs text-muted-foreground">View:</span>
+        {group.personas.map((p, i) => (
+          <button
+            key={p.id}
+            onClick={() => setActiveIdx(i)}
+            className={`
+              text-sm px-3 py-1.5 rounded-full border transition-all
+              ${activeIdx === i
+                ? "bg-primary text-primary-foreground border-primary"
+                : "bg-background border-border hover:border-primary hover:text-primary"
+              }
+            `}
+          >
+            {p.emoji} {p.name}
+            <span className={`ml-1.5 text-xs font-bold ${activeIdx === i ? "text-primary-foreground/80" : scoreColor(p.score)}`}>
+              {p.score}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {/* Active persona card */}
+      {active && <PersonaCard persona={active} />}
+    </div>
   )
 }
 
@@ -299,9 +246,7 @@ function ConsolidatedView({ data }: { data: AnalyzeResponse["consolidated"] }) {
       <Card className="border-primary/30 bg-primary/5">
         <CardContent className="pt-5 flex items-center gap-6">
           <div className="text-center shrink-0">
-            <p className={`text-4xl font-bold ${scoreColor(data.overall_score)}`}>
-              {data.overall_score}
-            </p>
+            <p className={`text-4xl font-bold ${scoreColor(data.overall_score)}`}>{data.overall_score}</p>
             <p className="text-xs text-muted-foreground">/ 10</p>
           </div>
           <Separator orientation="vertical" className="h-12" />
@@ -319,9 +264,7 @@ function ConsolidatedView({ data }: { data: AnalyzeResponse["consolidated"] }) {
                   <p className="text-sm">{item.point}</p>
                   <div className="flex gap-1 shrink-0 flex-wrap justify-end">
                     {item.raised_by.map(j => (
-                      <span key={j} className="text-xs px-1.5 py-0.5 rounded bg-white/60 border border-current/20">
-                        {j}
-                      </span>
+                      <span key={j} className="text-xs px-1.5 py-0.5 rounded bg-white/60 border border-current/20">{j}</span>
                     ))}
                   </div>
                 </div>
@@ -341,9 +284,7 @@ function ConsolidatedView({ data }: { data: AnalyzeResponse["consolidated"] }) {
                   <p className="text-sm">{item.point}</p>
                   <div className="flex gap-1 shrink-0 flex-wrap justify-end">
                     {item.raised_by.map(j => (
-                      <span key={j} className="text-xs px-1.5 py-0.5 rounded bg-white/60 border border-current/20">
-                        {j}
-                      </span>
+                      <span key={j} className="text-xs px-1.5 py-0.5 rounded bg-white/60 border border-current/20">{j}</span>
                     ))}
                   </div>
                 </div>
@@ -359,18 +300,17 @@ function ConsolidatedView({ data }: { data: AnalyzeResponse["consolidated"] }) {
 // ─── Results ──────────────────────────────────────────────────────────────────
 
 function Results({ data, videoUrl }: { data: AnalyzeResponse; videoUrl: string }) {
-  const { analysis, judge_feedback, consolidated } = data
+  const { analysis, roles, consolidated } = data
 
-  // Persist analysis to sessionStorage for Q&A
   useEffect(() => {
     sessionStorage.setItem(ANALYSIS_SESSION_KEY, JSON.stringify(analysis))
   }, [analysis])
 
-  const activeRoles = judge_feedback.map(j => j.role) as JudgeRole[]
+  const activeRoles = roles.map(r => r.role) as JudgeRole[]
 
   return (
     <div className="space-y-8">
-      {/* Video player */}
+      {/* Video */}
       <div className="w-full rounded-xl overflow-hidden bg-black">
         <video src={videoUrl} controls className="w-full block" />
       </div>
@@ -380,7 +320,11 @@ function Results({ data, videoUrl }: { data: AnalyzeResponse; videoUrl: string }
         <CardHeader className="pb-2">
           <CardTitle className="text-base flex items-center gap-2">
             📝 Transcript
-            <Badge variant="secondary">{analysis.end_user_description}</Badge>
+            <div className="flex gap-1 flex-wrap">
+              {analysis.end_user_types.map(t => (
+                <Badge key={t} variant="secondary" className="text-xs">{t}</Badge>
+              ))}
+            </div>
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -390,38 +334,39 @@ function Results({ data, videoUrl }: { data: AnalyzeResponse; videoUrl: string }
         </CardContent>
       </Card>
 
-      {/* Tabs: Feedback / Q&A */}
+      {/* Feedback / Q&A tabs */}
       <Tabs defaultValue="feedback">
         <TabsList className="w-full">
           <TabsTrigger value="feedback" className="flex-1">💬 Feedback</TabsTrigger>
           <TabsTrigger value="qa" className="flex-1">🎯 Q&amp;A</TabsTrigger>
         </TabsList>
 
-        {/* ── Feedback tab ── */}
+        {/* Feedback tab */}
         <TabsContent value="feedback" className="mt-4">
-          <Tabs defaultValue="consolidated">
-            <TabsList className="w-full">
-              <TabsTrigger value="consolidated" className="flex-1">📋 Summary</TabsTrigger>
-              {judge_feedback.map(j => (
-                <TabsTrigger key={j.role} value={j.role} className="flex-1">
-                  {j.emoji} {j.label}
+          <Tabs defaultValue="summary">
+            <TabsList className="w-full flex-wrap h-auto gap-1">
+              <TabsTrigger value="summary" className="flex-1">📋 Summary</TabsTrigger>
+              {roles.map(g => (
+                <TabsTrigger key={g.role} value={g.role} className="flex-1">
+                  {ROLE_CONFIG[g.role].emoji} {ROLE_CONFIG[g.role].label}
+                  <span className={`ml-1.5 text-xs font-bold ${scoreColor(g.avg_score)}`}>{g.avg_score}</span>
                 </TabsTrigger>
               ))}
             </TabsList>
 
-            <TabsContent value="consolidated" className="mt-4">
+            <TabsContent value="summary" className="mt-4">
               <ConsolidatedView data={consolidated} />
             </TabsContent>
 
-            {judge_feedback.map(j => (
-              <TabsContent key={j.role} value={j.role} className="mt-4">
-                <JudgeCard judge={j} analysis={analysis} />
+            {roles.map(g => (
+              <TabsContent key={g.role} value={g.role} className="mt-4">
+                <RoleGroupView group={g} />
               </TabsContent>
             ))}
           </Tabs>
         </TabsContent>
 
-        {/* ── Q&A tab ── */}
+        {/* Q&A tab */}
         <TabsContent value="qa" className="mt-4">
           <QAPanel analysis={analysis} activeRoles={activeRoles} />
         </TabsContent>
@@ -463,7 +408,6 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-background text-foreground">
       <div className="max-w-5xl mx-auto px-4 py-12 space-y-10">
-
         <div className="text-center space-y-2">
           <h1 className="text-4xl font-bold tracking-tight">🦈 Shark Room</h1>
           <p className="text-muted-foreground text-lg">

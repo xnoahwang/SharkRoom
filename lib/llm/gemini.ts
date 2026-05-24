@@ -4,81 +4,76 @@ import { writeFileSync, unlinkSync } from "fs"
 import { tmpdir } from "os"
 import { join } from "path"
 import { randomUUID } from "crypto"
-import type { VideoAnalysis, JudgeFeedback, JudgeRole, ConsolidatedFeedback } from "@/lib/types"
-import { JUDGE_CONFIGS } from "@/lib/types"
-import { investorPrompt } from "@/lib/prompts/investor"
-import { cfoPrompt } from "@/lib/prompts/cfo"
-import { ctoPrompt } from "@/lib/prompts/cto"
+import type {
+  VideoAnalysis, PersonaFeedback, RoleGroup, ConsolidatedFeedback,
+  PersonaDef, JudgeRole, CriterionScore,
+} from "@/lib/types"
+import {
+  INVESTOR_PERSONAS, CFO_PERSONAS, CTO_PERSONAS, COACH_PERSONAS,
+} from "@/lib/types"
+import { markCubanPrompt } from "@/lib/prompts/personas/mark-cuban"
+import { barbaraCorcoranPrompt } from "@/lib/prompts/personas/barbara-corcoran"
+import { kevinOLearyPrompt } from "@/lib/prompts/personas/kevin-oleary"
+import { warrenBuffettPrompt } from "@/lib/prompts/personas/warren-buffett"
+import { jensenHuangPrompt } from "@/lib/prompts/personas/jensen-huang"
+import { elonMuskPrompt } from "@/lib/prompts/personas/elon-musk"
+import { linusTorvaldsPrompt } from "@/lib/prompts/personas/linus-torvalds"
+import { vinhGiangPrompt } from "@/lib/prompts/personas/vinh-giang"
+import { simonSinekPrompt } from "@/lib/prompts/personas/simon-sinek"
 import { endUserPrompt } from "@/lib/prompts/end-user"
-import { coachPrompt } from "@/lib/prompts/coach"
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!)
 const fileManager = new GoogleAIFileManager(process.env.GEMINI_API_KEY!)
 
+// ─── Persona prompt map ───────────────────────────────────────────────────────
+
+type PromptFn = (analysis: VideoAnalysis, extra?: string) => string
+
+const PERSONA_PROMPTS: Record<string, PromptFn> = {
+  "mark-cuban": markCubanPrompt,
+  "barbara-corcoran": barbaraCorcoranPrompt,
+  "kevin-oleary": kevinOLearyPrompt,
+  "warren-buffett": warrenBuffettPrompt,
+  "jensen-huang": jensenHuangPrompt,
+  "elon-musk": elonMuskPrompt,
+  "linus-torvalds": linusTorvaldsPrompt,
+  "vinh-giang": vinhGiangPrompt,
+  "simon-sinek": simonSinekPrompt,
+}
+
 // ─── Video analysis prompt ────────────────────────────────────────────────────
 
-const ANALYSIS_PROMPT = `
-You are an expert pitch coach and business analyst. Analyze this pitch video thoroughly.
+const ANALYSIS_PROMPT = `You are an expert pitch coach and business analyst. Analyze this pitch video thoroughly.
 
 Return a JSON object with exactly this structure:
 {
   "transcript": "<full spoken transcript>",
-  "is_tech_product": <true if the product involves significant technology (software, hardware, AI, data, engineering) — false for simple physical products or services>,
-  "end_user_description": "<specific description of the end user of this product, e.g. 'building maintenance teams at construction companies' or 'recreational fishermen in North America'>",
+  "is_tech_product": <true if the product involves significant technology — false for simple physical products>,
+  "end_user_types": ["<specific end user type 1>", "<specific end user type 2>", "<specific end user type 3 if applicable>"],
+  "overall_summary": "<2-3 sentence overall summary>",
   "content": {
-    "problem_clarity": "<assessment of how clearly the problem is stated>",
-    "solution_clarity": "<assessment of how clearly the solution is explained>",
-    "market_opportunity": "<assessment of market size and opportunity presented>",
-    "business_model": "<assessment of revenue model and monetization>",
-    "team_credibility": "<assessment of team background and credibility>"
+    "problem_clarity": "<assessment>",
+    "solution_clarity": "<assessment>",
+    "market_opportunity": "<assessment>",
+    "business_model": "<assessment>",
+    "team_credibility": "<assessment>"
   },
   "delivery": {
-    "pace": "<assessment of speaking pace>",
-    "confidence": "<assessment of confidence level>",
-    "clarity": "<assessment of articulation and clarity>",
-    "energy": "<assessment of energy and enthusiasm>"
+    "pace": "<assessment>",
+    "confidence": "<assessment>",
+    "clarity": "<assessment>",
+    "energy": "<assessment>"
   },
   "body_language": {
-    "eye_contact": "<assessment of eye contact>",
-    "gestures": "<assessment of hand gestures and movement>",
-    "posture": "<assessment of posture and physical presence>"
-  },
-  "overall_summary": "<2-3 sentence overall summary of the pitch>"
+    "eye_contact": "<assessment>",
+    "gestures": "<assessment>",
+    "posture": "<assessment>"
+  }
 }
 
-Be specific and actionable. Return only valid JSON, no markdown fences.
-`
+For end_user_types: identify 2-3 distinct types of people who would actually buy or use this product. Be specific (e.g. "recreational freshwater anglers", "home cooks interested in organic food", "small clinic owners"). Do not use generic terms like "consumers" or "customers".
 
-// ─── Consolidation prompt ─────────────────────────────────────────────────────
-
-function consolidationPrompt(judgeResults: JudgeFeedback[]): string {
-  return `Here is feedback from multiple judges on a startup pitch:
-
-${JSON.stringify(judgeResults, null, 2)}
-
-Consolidate this into a unified, deduplicated feedback list.
-
-Return a JSON object with exactly this structure:
-{
-  "items": [
-    {
-      "point": "<clear, actionable feedback point>",
-      "type": "strength" or "weakness",
-      "raised_by": ["<judge label 1>", "<judge label 2>"],
-      "priority": "high" or "medium" or "low"
-    }
-  ],
-  "overall_score": <average of all judge scores, one decimal place>,
-  "one_line_verdict": "<one sentence summary of the pitch's overall quality>"
-}
-
-Rules:
-- Merge similar points into one item, listing all judges who raised it in raised_by
-- Sort by priority: high first, then medium, then low
-- Within same priority, put weaknesses before strengths
-- Be specific and actionable in each point
-- Return only valid JSON, no markdown fences.`
-}
+Return only valid JSON, no markdown fences.`
 
 // ─── File upload helpers ──────────────────────────────────────────────────────
 
@@ -126,44 +121,126 @@ export async function analyzeVideo(videoBuffer: Buffer, mimeType: string): Promi
   return JSON.parse(text) as VideoAnalysis
 }
 
-// ─── Step 2: Get feedback from a single judge ─────────────────────────────────
+// ─── Step 2: Get feedback from a single persona ───────────────────────────────
 
-export async function getJudgeFeedback(
-  role: JudgeRole,
-  analysis: VideoAnalysis
-): Promise<JudgeFeedback> {
-  const promptMap: Record<JudgeRole, (a: VideoAnalysis) => string> = {
-    investor: investorPrompt,
-    cfo: cfoPrompt,
-    cto: ctoPrompt,
-    end_user: endUserPrompt,
-    coach: coachPrompt,
+async function getPersonaFeedback(
+  persona: PersonaDef | { id: string; name: string; emoji: string; role: JudgeRole },
+  analysis: VideoAnalysis,
+  extraContext?: string
+): Promise<PersonaFeedback> {
+  const model = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite" })
+
+  let prompt: string
+  if (persona.role === "end_user") {
+    prompt = endUserPrompt(analysis, extraContext ?? persona.name)
+  } else {
+    const fn = PERSONA_PROMPTS[persona.id]
+    if (!fn) throw new Error(`No prompt for persona: ${persona.id}`)
+    prompt = fn(analysis)
   }
 
-  const model = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite" })
-  const result = await model.generateContent(promptMap[role](analysis))
+  const result = await model.generateContent(prompt)
   const text = result.response.text().trim()
   const parsed = JSON.parse(text)
 
-  const config = JUDGE_CONFIGS[role]
+  const criteria = parsed.criteria as CriterionScore[]
+  const score = Math.round(
+    criteria.reduce((sum, c) => sum + c.score, 0) / criteria.length * 10
+  ) / 10
+
   return {
-    role,
-    label: config.label,
-    emoji: config.emoji,
-    strengths: parsed.strengths,
-    weaknesses: parsed.weaknesses,
+    id: persona.id,
+    name: persona.name,
+    emoji: persona.emoji,
+    role: persona.role,
+    criteria,
     top_concern: parsed.top_concern,
-    score: parsed.score,
+    score,
   }
 }
 
-// ─── Step 3: Consolidate all feedback ────────────────────────────────────────
+// ─── Step 3: Build all role groups ───────────────────────────────────────────
+
+export async function buildRoleGroups(analysis: VideoAnalysis): Promise<RoleGroup[]> {
+  const groups: { role: JudgeRole; personas: (PersonaDef | { id: string; name: string; emoji: string; role: JudgeRole })[] }[] = [
+    { role: "investor", personas: INVESTOR_PERSONAS },
+    { role: "cfo", personas: CFO_PERSONAS },
+    { role: "coach", personas: COACH_PERSONAS },
+    // End users — dynamically from analysis
+    {
+      role: "end_user",
+      personas: analysis.end_user_types.map((t, i) => ({
+        id: `end_user_${i}`,
+        name: t,
+        emoji: ["👤", "👥", "🧑‍💼"][i] ?? "👤",
+        role: "end_user" as JudgeRole,
+      })),
+    },
+  ]
+
+  // Add CTO only for tech products
+  if (analysis.is_tech_product) {
+    groups.splice(2, 0, { role: "cto", personas: CTO_PERSONAS })
+  }
+
+  // Run all personas in parallel
+  const allPersonas = groups.flatMap(g => g.personas.map(p => ({ ...p, role: g.role as JudgeRole })))
+  const allFeedback = await Promise.all(
+    allPersonas.map(p => getPersonaFeedback(p, analysis))
+  )
+
+  // Group results by role
+  return groups.map(g => {
+    const personas = allFeedback.filter(f => f.role === g.role)
+    const avg = Math.round(
+      personas.reduce((sum, p) => sum + p.score, 0) / personas.length * 10
+    ) / 10
+    return { role: g.role, personas, avg_score: avg }
+  })
+}
+
+// ─── Step 4: Consolidate all feedback ────────────────────────────────────────
 
 export async function consolidateFeedback(
-  judgeResults: JudgeFeedback[]
+  roles: RoleGroup[]
 ): Promise<ConsolidatedFeedback> {
+  const summary = roles.flatMap(g =>
+    g.personas.map(p => ({
+      name: p.name,
+      role: g.role,
+      score: p.score,
+      top_concern: p.top_concern,
+      criteria: p.criteria,
+    }))
+  )
+
+  const prompt = `Here is feedback from multiple judges on a startup pitch:
+
+${JSON.stringify(summary, null, 2)}
+
+Consolidate this into a unified, deduplicated feedback list.
+
+Return a JSON object with exactly this structure:
+{
+  "items": [
+    {
+      "point": "<clear, actionable feedback point>",
+      "type": "strength" or "weakness",
+      "raised_by": ["<name 1>", "<name 2>"],
+      "priority": "high" or "medium" or "low"
+    }
+  ],
+  "overall_score": <average of all persona scores, one decimal>,
+  "one_line_verdict": "<one sentence summary>"
+}
+
+Rules:
+- Merge similar points, list all who raised it in raised_by
+- Sort: high priority first, weaknesses before strengths within same priority
+- Return only valid JSON, no markdown fences.`
+
   const model = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite" })
-  const result = await model.generateContent(consolidationPrompt(judgeResults))
+  const result = await model.generateContent(prompt)
   const text = result.response.text().trim()
   return JSON.parse(text) as ConsolidatedFeedback
 }
