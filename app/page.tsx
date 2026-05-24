@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type {
   AnalyzeResponse, RoleGroup, PersonaFeedback, FeedbackItem, JudgeRole, FactClaim,
 } from "@/lib/types"
-import { ROLE_CONFIG, ANALYSIS_SESSION_KEY } from "@/lib/types"
+import { ROLE_CONFIG, ANALYSIS_SESSION_KEY, RESULT_SESSION_KEY } from "@/lib/types"
 import { QAPanel } from "@/components/qa-panel"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -332,10 +332,10 @@ function ConsolidatedView({ data }: { data: AnalyzeResponse["consolidated"] }) {
             {weaknesses.map((item, i) => (
               <div key={i} className={`rounded-lg border p-3 ${priorityColor(item.priority)}`}>
                 <div className="space-y-2"><p className="text-sm">{item.point}</p><div className="flex gap-1 flex-wrap">
-                    {item.raised_by.map((j, ji) => (
-                      <span key={`${j}-${ji}`} className="text-xs px-1.5 py-0.5 rounded bg-white/60 border border-current/20">{j}</span>
-                    ))}
-                  </div>
+                  {item.raised_by.map((j, ji) => (
+                    <span key={`${j}-${ji}`} className="text-xs px-1.5 py-0.5 rounded bg-white/60 border border-current/20">{j}</span>
+                  ))}
+                </div>
                 </div>
               </div>
             ))}
@@ -350,10 +350,10 @@ function ConsolidatedView({ data }: { data: AnalyzeResponse["consolidated"] }) {
             {strengths.map((item, i) => (
               <div key={i} className={`rounded-lg border p-3 ${priorityColor(item.priority)}`}>
                 <div className="space-y-2"><p className="text-sm">{item.point}</p><div className="flex gap-1 flex-wrap">
-                    {item.raised_by.map((j, ji) => (
-                      <span key={`${j}-${ji}`} className="text-xs px-1.5 py-0.5 rounded bg-white/60 border border-current/20">{j}</span>
-                    ))}
-                  </div>
+                  {item.raised_by.map((j, ji) => (
+                    <span key={`${j}-${ji}`} className="text-xs px-1.5 py-0.5 rounded bg-white/60 border border-current/20">{j}</span>
+                  ))}
+                </div>
                 </div>
               </div>
             ))}
@@ -366,21 +366,57 @@ function ConsolidatedView({ data }: { data: AnalyzeResponse["consolidated"] }) {
 
 // ─── Results ──────────────────────────────────────────────────────────────────
 
-function Results({ data, videoUrl }: { data: AnalyzeResponse; videoUrl: string }) {
+function Results({ data, videoUrl, onReselect, onReset }: {
+  data: AnalyzeResponse
+  videoUrl: string | null
+  onReselect: (file: File) => void
+  onReset: () => void
+}) {
   const { analysis, roles, consolidated, factCheck } = data
+  const reselectRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     sessionStorage.setItem(ANALYSIS_SESSION_KEY, JSON.stringify(analysis))
-  }, [analysis])
+    sessionStorage.setItem(RESULT_SESSION_KEY, JSON.stringify(data))
+  }, [analysis, data])
 
   const activeRoles = roles.map(r => r.role) as JudgeRole[]
 
   return (
     <div className="space-y-8">
-      {/* Video */}
-      <div className="w-full rounded-xl overflow-hidden bg-black">
-        <video src={videoUrl} controls className="w-full block" />
+      {/* Top bar */}
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-muted-foreground">Analysis complete</p>
+        <button
+          onClick={onReset}
+          className="text-xs border border-border hover:border-primary px-3 py-1.5 rounded-lg transition-colors"
+        >
+          ↑ Upload new video
+        </button>
       </div>
+
+      {/* Video player or re-select prompt */}
+      {videoUrl ? (
+        <div className="w-full rounded-xl overflow-hidden bg-black">
+          <video src={videoUrl} controls className="w-full block" />
+        </div>
+      ) : (
+        <div
+          onClick={() => reselectRef.current?.click()}
+          className="w-full rounded-xl border-2 border-dashed border-border hover:border-primary bg-muted/30 hover:bg-primary/5 transition-colors cursor-pointer py-10 text-center space-y-2"
+        >
+          <input
+            ref={reselectRef}
+            type="file"
+            accept="video/mp4,video/webm,video/quicktime"
+            className="hidden"
+            onChange={e => { const f = e.target.files?.[0]; if (f) onReselect(f) }}
+          />
+          <p className="text-2xl">🎬</p>
+          <p className="text-sm font-medium">Video unavailable after page refresh</p>
+          <p className="text-xs text-muted-foreground">Click to re-select the same video file to replay it — your analysis results are still here</p>
+        </div>
+      )}
 
       {/* Transcript */}
       <Card>
@@ -456,6 +492,33 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null)
   const [progress, setProgress] = useState<ProgressState>({ label: "Uploading video…", pct: 5 })
 
+  // Restore from sessionStorage on mount
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem(RESULT_SESSION_KEY)
+      if (saved) {
+        setResult(JSON.parse(saved))
+        setState("done")
+        // videoUrl stays null — user will see re-select prompt
+      }
+    } catch { /* ignore */ }
+  }, [])
+
+  function handleReselect(file: File) {
+    // Just restore the video URL, don't re-analyze
+    if (videoUrl) URL.revokeObjectURL(videoUrl)
+    setVideoUrl(URL.createObjectURL(file))
+  }
+
+  function handleReset() {
+    if (videoUrl) URL.revokeObjectURL(videoUrl)
+    setVideoUrl(null)
+    setResult(null)
+    setState("idle")
+    sessionStorage.removeItem(RESULT_SESSION_KEY)
+    sessionStorage.removeItem(ANALYSIS_SESSION_KEY)
+  }
+
   async function handleFile(file: File) {
     if (videoUrl) URL.revokeObjectURL(videoUrl)
     setError(null)
@@ -526,8 +589,8 @@ export default function Home() {
           </Card>
         )}
 
-        {state === "done" && result && videoUrl && (
-          <Results data={result} videoUrl={videoUrl} />
+        {state === "done" && result && (
+          <Results data={result} videoUrl={videoUrl} onReselect={handleReselect} onReset={handleReset} />
         )}
       </div>
     </main>
