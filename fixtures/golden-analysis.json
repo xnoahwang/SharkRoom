@@ -34,21 +34,27 @@
         "verdict": "partial",
         "found_value": "$10–20 billion (recreational fishing expenditures)",
         "explanation": "Industry reports place total recreational fishing expenditures well below $46 billion.",
-        "source": "https://asafishing.org/sportfishing-in-america/"
+        "source": "https://asafishing.org/sportfishing-in-america/",
+        "source_title": "ASA Sportfishing in America",
+        "sources": [{ "url": "https://asafishing.org/sportfishing-in-america/", "title": "ASA Sportfishing in America" }]
       },
       {
         "claim": "30 billion of that is spent on fishing lures alone",
         "verdict": "disputed",
         "found_value": "Entire US fishing tackle market ~$1–2 billion",
         "explanation": "The lures segment alone cannot plausibly represent $30 billion — it would exceed the total tackle market many times over.",
-        "source": "https://www.ibisworld.com/united-states/market-research-reports/fishing-tackle-manufacturing-industry/"
+        "source": "https://www.ibisworld.com/united-states/market-research-reports/fishing-tackle-manufacturing-industry/",
+        "source_title": "IBISWorld — Fishing tackle",
+        "sources": [{ "url": "https://www.ibisworld.com/united-states/market-research-reports/fishing-tackle-manufacturing-industry/", "title": "IBISWorld" }]
       },
       {
         "claim": "The company plans to introduce the product to retail chains Gander Mountain and Field & Stream",
         "verdict": "partial",
         "found_value": "Gander Mountain closed 2017; Field & Stream stores largely absorbed by Dick's Sporting Goods",
         "explanation": "Both named retailers have significantly reduced or ceased independent operations.",
-        "source": "https://www.retaildive.com/news/gander-mountain-files-for-bankruptcy/439876/"
+        "source": "https://www.retaildive.com/news/gander-mountain-files-for-bankruptcy/439876/",
+        "source_title": "Retail Dive",
+        "sources": [{ "url": "https://www.retaildive.com/news/gander-mountain-files-for-bankruptcy/439876/", "title": "Retail Dive" }]
       }
     ],
     "summary": "2 of 3 external factual claims have numbers or details that differ from sources — worth double-checking."

@@ -25,6 +25,7 @@ import type {
   PersonaFeedback,
   JudgeRole,
   FactClaim,
+  FactSource,
   FeedbackItem,
   CustomerInsight,
 } from "@/lib/types"
@@ -533,6 +534,55 @@ function verdictBadge(verdict: FactClaim["verdict"]) {
   return map[verdict]
 }
 
+function sourceLabel(url: string, title?: string): string {
+  if (title?.trim()) return title.trim()
+  try {
+    return new URL(url).hostname.replace(/^www\./, "")
+  } catch {
+    return "Source"
+  }
+}
+
+function FactClaimSources({ claim }: { claim: FactClaim }) {
+  const list: FactSource[] =
+    claim.sources?.length
+      ? claim.sources
+      : claim.source
+        ? [{ url: claim.source, title: claim.source_title }]
+        : []
+
+  if (list.length === 0) {
+    return (
+      <p className="mt-4 text-sm text-muted-foreground/70 italic">
+        No source link returned — try re-running fact check.
+      </p>
+    )
+  }
+
+  return (
+    <div className="mt-4 pt-3 border-t border-border/40 space-y-2">
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        Sources
+      </p>
+      <ul className="space-y-2">
+        {list.map((s, i) => (
+          <li key={`${s.url}-${i}`}>
+            <a
+              href={s.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-primary text-sm font-medium hover:underline break-all"
+            >
+              {sourceLabel(s.url, s.title)}
+              <ExternalLink className="size-3.5 shrink-0" />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function FactCheckTable({ data }: { data: AnalyzeResponse["factCheck"] }) {
   if (data.claims.length === 0) {
     return <p className="text-body">{data.summary}</p>
@@ -563,17 +613,8 @@ function FactCheckTable({ data }: { data: AnalyzeResponse["factCheck"] }) {
                   {claim.found_value && (
                     <span className="block font-semibold text-foreground mb-2">{claim.found_value}</span>
                   )}
-                  {claim.explanation}
-                  {claim.source && (
-                    <a
-                      href={claim.source}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-block text-primary text-sm font-medium mt-3 hover:underline"
-                    >
-                      View source →
-                    </a>
-                  )}
+                  <p className="leading-relaxed">{claim.explanation}</p>
+                  <FactClaimSources claim={claim} />
                 </td>
               </tr>
             ))}

@@ -25,9 +25,17 @@ alwaysApply: false
 - Full-page Three.js or rotating 3D mascots — atmosphere is CSS/canvas backdrop only
 - `rounded-2xl shadow-lg` on every card — prefer `rounded-md`, border + subtle glow
 
+## Deliberation screen (analyzing)
+- Full-viewport near-black canvas (`deliberation-canvas`), particles OFF
+- One centered line with gold shimmer (`deliberation-line`) — SSE-driven copy, no spinner
+- Thin gold progress bar + small % below text (SSE `pct`); phrase hold ~0.75–1.1s
+- Judge steps show "{Name} is forming an opinion…"
+- Cancel link top-right; elapsed time only after 90s, bottom-right
+- Copy mapping lives in `lib/deliberation-phrases.ts`
+
 ## Screenshot states (polish these)
 1. Idle hero + upload step 2 (spotlight drop zone)
-2. Analyzing with LIVE indicator
+2. Deliberation shimmer line (e.g. "Mark Cuban is forming an opinion…")
 3. Results summary / verdict scoreboard
 4. Fact check tab
 5. Judge persona card or Q&A

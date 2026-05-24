@@ -9,6 +9,7 @@ import type {
   PersonaDef, JudgeRole, CriterionScore, FactCheckResult, FactClaim, CustomerInsight,
 } from "@/lib/types"
 import { buildCustomerVoiceContext } from "@/lib/llm/customer-voice"
+import { attachGroundingToClaims, isShallowSourceUrl } from "@/lib/llm/grounding-sources"
 
 export { researchCustomerVoice } from "@/lib/llm/customer-voice"
 import {
@@ -405,23 +406,19 @@ Rules:
 
 // ─── Fact check helpers ──────────────────────────────────────────────────────
 
-function isShallowSourceUrl(url: string): boolean {
-  try {
-    const { pathname } = new URL(url)
-    return pathname === "/" || pathname === ""
-  } catch {
-    return true
-  }
-}
-
 function sanitizeFactClaim(raw: FactClaim): FactClaim {
   const source = raw.source && !isShallowSourceUrl(raw.source) ? raw.source : undefined
+  const sources = raw.sources
+    ?.filter(s => s.url && !isShallowSourceUrl(s.url))
+    .map(s => ({ url: s.url, ...(s.title ? { title: s.title } : {}) }))
+
   return {
     claim: raw.claim,
     verdict: raw.verdict,
     explanation: raw.explanation,
     ...(raw.found_value ? { found_value: raw.found_value } : {}),
-    ...(source ? { source } : {}),
+    ...(source ? { source, ...(raw.source_title ? { source_title: raw.source_title } : {}) } : {}),
+    ...(sources?.length ? { sources } : {}),
   }
 }
 
@@ -505,18 +502,24 @@ Verdict definitions (be measured — do not over-flag):
 - disputed: ONLY when the claim is clearly wrong or implausible given credible sources (e.g. a sub-segment exceeds the total market)
 
 Source rules:
-- Provide a deep link to the specific article, report, or data page — never just a domain homepage (e.g. NOT "https://statista.com" or "https://retaildive.com")
-- If you cannot find a specific page, omit the source field rather than linking to a homepage
+- For partial or disputed verdicts you MUST include a "source" URL — never leave those without a citation
+- Provide a deep link to the specific article, report, or data page — never just a domain homepage (e.g. NOT "https://statista.com")
+- Optional "source_title" with the site or report name (e.g. "ASA Sportfishing in America")
+- If you cannot find a specific page, set verdict to unverified instead of partial/disputed without a source
 
 Return only valid JSON array, no markdown fences.`
 
   const verifyResult = await groundedModel.generateContent(verifyPrompt)
   trackUsage(verifyResult.response.usageMetadata)
   const verifyText = verifyResult.response.text().trim()
+  const groundingMeta = verifyResult.response.candidates?.[0]?.groundingMetadata
 
   let verifiedClaims: FactClaim[]
   try {
-    verifiedClaims = (JSON.parse(extractJSON(verifyText)) as FactClaim[]).map(sanitizeFactClaim)
+    verifiedClaims = attachGroundingToClaims(
+      (JSON.parse(extractJSON(verifyText)) as FactClaim[]).map(sanitizeFactClaim),
+      groundingMeta,
+    )
   } catch {
     verifiedClaims = claims.map(c => ({
       claim: c,

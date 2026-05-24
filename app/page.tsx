@@ -1,8 +1,9 @@
 "use client"
 
 import { useState, useRef, useEffect } from "react"
-import { Check, Clapperboard, FileText, Loader2, AlertTriangle } from "lucide-react"
+import { Check, Clapperboard, FileText, AlertTriangle } from "lucide-react"
 import { StudioShell } from "@/components/studio/studio-shell"
+import { DeliberationStage } from "@/components/studio/deliberation-stage"
 import { VerdictResults } from "@/components/verdict/verdict-results"
 import { EstimateModal } from "@/components/estimate-modal"
 import { estimateAnalysisTokens, type TokenEstimate } from "@/lib/estimate-tokens"
@@ -95,52 +96,17 @@ function StepBadge({ n }: { n: number }) {
   )
 }
 
-// ─── Progress timer ───────────────────────────────────────────────────────────
-
-// ─── Progress indicator ───────────────────────────────────────────────────────
-
 interface ProgressState {
+  step?: string
   label: string
   pct: number
 }
 
-function AnalyzingIndicator({ progress }: { progress: ProgressState }) {
-  const [elapsed, setElapsed] = useState(0)
-  useEffect(() => {
-    const id = setInterval(() => setElapsed(s => s + 1), 1000)
-    return () => clearInterval(id)
-  }, [])
-  const mins = Math.floor(elapsed / 60)
-  const secs = elapsed % 60
-  const timeStr = mins > 0 ? `${mins}m ${secs.toString().padStart(2, "0")}s` : `${secs}s`
-
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Loader2 className="size-4 text-primary animate-spin" />
-          <span className="text-sm font-medium">{progress.label}</span>
-        </div>
-        <span className="text-sm tabular-nums text-muted-foreground">{timeStr}</span>
-      </div>
-      <div className="w-full bg-muted/80 rounded-sm h-2 overflow-hidden border border-border/60">
-        <div
-          className="h-full bg-primary rounded-sm transition-all duration-500 ease-out shadow-[0_0_12px_oklch(0.78_0.14_85/0.5)]"
-          style={{ width: `${progress.pct}%` }}
-        />
-      </div>
-      <p className="text-xs text-muted-foreground text-right tabular-nums">{progress.pct}%</p>
-    </div>
-  )
-}
-
 // ─── Two-step upload wizard ───────────────────────────────────────────────────
 
-function UploadZone({ onSubmit, isLoading, state, progress, errorMessage }: {
+function UploadZone({ onSubmit, state, errorMessage }: {
   onSubmit: (video: File, contextText: string, contextPdf: File | null) => void
-  isLoading: boolean
   state: State
-  progress: ProgressState
   errorMessage?: string | null
 }) {
   const [step, setStep] = useState<1 | 2>(1)
@@ -162,23 +128,6 @@ function UploadZone({ onSubmit, isLoading, state, progress, errorMessage }: {
 
   function handleVideoSelect(file: File) {
     onSubmit(file, contextText, contextPdf)
-  }
-
-  if (isLoading) {
-    return (
-      <div className="studio-stage rounded-md border border-primary/30 bg-card/80 backdrop-blur-sm px-8 py-10 space-y-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="live-badge">Live</span>
-          <p className="font-display text-2xl tracking-wide text-foreground uppercase">
-            Judges deliberating
-          </p>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Your pitch is on stage — AI judges are scoring delivery, claims, and strategy.
-        </p>
-        <AnalyzingIndicator progress={progress} />
-      </div>
-    )
   }
 
   const statusBanner = state === "error" && errorMessage
@@ -362,7 +311,12 @@ export default function Home() {
   const [result, setResult] = useState<AnalyzeResponse | null>(null)
   const [videoUrl, setVideoUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [progress, setProgress] = useState<ProgressState>({ label: "Uploading video…", pct: 5 })
+  const [progress, setProgress] = useState<ProgressState>({
+    step: "uploading",
+    label: "Uploading video…",
+    pct: 5,
+  })
+  const analyzeAbortRef = useRef<AbortController | null>(null)
 
   const [tokens, setTokens] = useState<TokenUsage>({ input: 0, output: 0, total: 0 })
   const [tokenLimit, setTokenLimit] = useState(100_000)
@@ -528,14 +482,23 @@ export default function Home() {
     setResult(null)
     setVideoUrl(URL.createObjectURL(file))
     setState("analyzing")
-    setProgress({ label: contextPdf ? "Reading context document…" : "Uploading video…", pct: 5 })
+    setProgress({
+      step: contextPdf ? "reading_context" : "uploading",
+      label: contextPdf ? "Reading context document…" : "Uploading video…",
+      pct: 5,
+    })
 
     const formData = new FormData()
     formData.append("video", file)
     if (contextText.trim()) formData.append("contextText", contextText.trim())
     if (contextPdf) formData.append("contextPdf", contextPdf)
+
+    analyzeAbortRef.current?.abort()
+    const abort = new AbortController()
+    analyzeAbortRef.current = abort
+
     try {
-      const res = await fetch("/api/analyze", { method: "POST", body: formData })
+      const res = await fetch("/api/analyze", { method: "POST", body: formData, signal: abort.signal })
       if (!res.ok || !res.body) throw new Error("Request failed")
 
       const reader = res.body.getReader()
@@ -554,7 +517,7 @@ export default function Home() {
           if (!json) continue
           const event = JSON.parse(json)
           if (event.type === "progress") {
-            setProgress({ label: event.label, pct: event.pct })
+            setProgress({ step: event.step, label: event.label, pct: event.pct })
           } else if (event.type === "token_update") {
             addTokens(event.tokens)
           } else if (event.type === "done") {
@@ -566,22 +529,35 @@ export default function Home() {
         }
       }
     } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        setState("idle")
+        setError(null)
+        return
+      }
       setError(err instanceof Error ? err.message : "Something went wrong")
       setState("error")
+    } finally {
+      analyzeAbortRef.current = null
     }
   }
 
-  const showParticles = state !== "done"
+  function handleCancelAnalysis() {
+    analyzeAbortRef.current?.abort()
+    analyzeAbortRef.current = null
+    setState("idle")
+    setProgress({ step: "uploading", label: "Uploading video…", pct: 0 })
+  }
+
+  const showParticles = state === "idle"
 
   return (
     <StudioShell showParticles={showParticles}>
       <TokenBadge tokens={tokens} limit={tokenLimit} onLimitChange={setTokenLimit} />
       <main className="min-h-screen text-foreground">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-10">
-          {state !== "done" && (
+          {state !== "done" && state !== "analyzing" && (
             <header className="space-y-4 border-b border-border/50 pb-10">
               <div className="flex flex-wrap items-center gap-3">
-                {state === "analyzing" && <span className="live-badge">Live</span>}
                 <span className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
                   Pitch intelligence
                 </span>
@@ -595,9 +571,9 @@ export default function Home() {
             </header>
           )}
 
-          {state !== "done" && (
+          {state !== "done" && state !== "analyzing" && (
             <div className="max-w-2xl">
-              <UploadZone onSubmit={handleSubmit} isLoading={state === "analyzing"} state={state} progress={progress} errorMessage={error} />
+              <UploadZone onSubmit={handleSubmit} state={state} errorMessage={error} />
             </div>
           )}
 
@@ -607,6 +583,10 @@ export default function Home() {
           )}
         </div>
       </main>
+
+      {state === "analyzing" && (
+        <DeliberationStage progress={progress} onCancel={handleCancelAnalysis} />
+      )}
 
       <EstimateModal
         open={modalState !== "idle"}

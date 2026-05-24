@@ -32,7 +32,7 @@ export async function streamDemoAnalysis(
 ): Promise<void> {
   for (const step of DEMO_STEPS) {
     push({ type: "progress", ...step })
-    await sleep(600)
+    await sleep(900)
   }
 
   const data = goldenAnalysis as AnalyzeResponse & { hasContext?: boolean }

@@ -47,6 +47,21 @@ assert("done has factCheck", !!done?.data?.factCheck?.summary)
 assert("done has consolidated", !!done?.data?.consolidated?.one_line_verdict)
 assert("done has customerInsights", Array.isArray(done?.data?.customerInsights))
 
+console.log("\n=== Fact-check sources ===")
+const { attachGroundingToClaims } = await loadTs("lib/llm/grounding-sources.ts")
+const bare = [{ claim: "x", verdict: "disputed", explanation: "bad" }]
+const withMeta = attachGroundingToClaims(bare, {
+  groundingChunks: [{ web: { uri: "https://example.com/report/2024", title: "Example Report" } }],
+})
+assert("attaches grounding URL", withMeta[0]?.source === "https://example.com/report/2024")
+assert("attaches sources array", withMeta[0]?.sources?.length === 1)
+
+console.log("\n=== Deliberation phrases ===")
+const { phraseForProgress, parseJudgeNameFromLabel } = await loadTs("lib/deliberation-phrases.ts")
+assert("judge step phrase", phraseForProgress("judge_feedback", "Mark Cuban reviewed…").includes("Mark Cuban"))
+assert("fact-check phrase", phraseForProgress("fact_checking", "…").includes("Cross-checking"))
+assert("parse judge name", parseJudgeNameFromLabel("Vinh Giang reviewed…") === "Vinh Giang")
+
 console.log("\n=== parseLlmJson + Zod ===")
 const { parseLlmJson, stripJsonFences, clampScore } = await loadTs("lib/llm/parse.ts")
 const { VideoAnalysisSchema, PersonaFeedbackRawSchema, ClaimsArraySchema, FactClaimSchema } = await loadTs("lib/llm/schemas.ts")

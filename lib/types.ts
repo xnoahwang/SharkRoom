@@ -144,12 +144,19 @@ export interface AnalyzeResponse {
 
 export type FactVerdict = "verified" | "partial" | "unverified" | "disputed"
 
+export interface FactSource {
+  url: string
+  title?: string
+}
+
 export interface FactClaim {
   claim: string           // the specific claim extracted from the transcript
   verdict: FactVerdict
   explanation: string     // what was found
   found_value?: string    // the number or fact found in sources (if applicable)
-  source?: string         // deep-link URL to the specific source page
+  source?: string         // primary deep-link URL
+  source_title?: string   // e.g. site name from Google grounding
+  sources?: FactSource[]  // all citations (JSON + grounding metadata)
 }
 
 export interface FactCheckResult {

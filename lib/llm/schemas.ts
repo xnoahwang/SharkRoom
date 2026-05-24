@@ -48,12 +48,19 @@ export const ConsolidatedFeedbackSchema = z.object({
   one_line_verdict: z.string(),
 })
 
+export const FactSourceSchema = z.object({
+  url: z.string(),
+  title: z.string().optional(),
+})
+
 export const FactClaimSchema = z.object({
   claim: z.string(),
   verdict: z.enum(["verified", "partial", "unverified", "disputed"]),
   explanation: z.string(),
   found_value: z.string().optional(),
   source: z.string().optional(),
+  source_title: z.string().optional(),
+  sources: z.array(FactSourceSchema).optional(),
 })
 
 export const FactCheckResultSchema = z.object({
