@@ -76,7 +76,7 @@ function RoleSelector({ activeRoles, selectedRole, selectedPersonaId, onSelect }
                     <div key={role} className="space-y-2">
                         <div className="flex items-center gap-2">
                             <span className="text-base">{config.emoji}</span>
-                            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{config.label}</p>
+                            <p className="text-label">{config.label}</p>
                         </div>
                         <div className="flex flex-wrap gap-2">
                             {personas.map(p => (
@@ -215,7 +215,7 @@ function VideoRecorder({ onRecorded, enableGaze }: {
                 )}
             </div>
             {enableGaze && preview && gazeReportRef.current && (
-                <div className="text-xs text-muted-foreground flex gap-4 px-1 flex-wrap">
+                <div className="text-sm text-foreground/85 flex gap-4 px-1 flex-wrap">
                     <span>👁 Eye contact: <strong className={gazeReportRef.current.eye_contact_pct >= 60 ? "text-green-600" : "text-yellow-600"}>{gazeReportRef.current.eye_contact_pct}%</strong></span>
                     <span>😑 Blinks: <strong>{gazeReportRef.current.blink_count}</strong></span>
                     <span>↗ Head tilt: <strong>{gazeReportRef.current.avg_head_tilt_deg}°</strong></span>
@@ -232,25 +232,25 @@ function TurnHistory({ turns }: { turns: QATurn[] }) {
     if (turns.length === 0) return null
     return (
         <div className="space-y-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Session History</p>
+            <p className="text-label">Session History</p>
             {turns.map((t, i) => (
                 <Card key={i} className={`border-l-4 ${t.on_topic ? "border-l-green-500" : "border-l-red-500"}`}>
-                    <CardContent className="pt-4 pb-4 space-y-2">
+                    <CardContent className="pt-5 pb-5 space-y-3">
                         <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-xs font-semibold text-muted-foreground">Q{i + 1} · {t.personaName}</span>
-                            <Badge variant={t.on_topic ? "default" : "destructive"} className="text-xs">
+                            <span className="text-sm font-semibold text-foreground/80">Q{i + 1} · {t.personaName}</span>
+                            <Badge variant={t.on_topic ? "default" : "destructive"} className="text-sm">
                                 {t.on_topic ? "✓ On topic" : "✗ Off topic"}
                             </Badge>
                             {t.gaze_report && (
-                                <span className="text-xs text-muted-foreground">
+                                <span className="text-sm text-muted-foreground">
                                     👁 {t.gaze_report.eye_contact_pct}% eye contact
                                 </span>
                             )}
                         </div>
-                        <p className="text-sm font-medium">&ldquo;{t.question}&rdquo;</p>
+                        <p className="text-lg font-medium leading-snug">&ldquo;{t.question}&rdquo;</p>
                         <Separator />
-                        <p className="text-xs text-muted-foreground italic">Your answer: {t.answer_summary}</p>
-                        <p className="text-sm">{t.feedback}</p>
+                        <p className="text-secondary italic">Your answer: {t.answer_summary}</p>
+                        <p className="text-body">{t.feedback}</p>
                     </CardContent>
                 </Card>
             ))}
@@ -374,20 +374,20 @@ export function QAPanel({ analysis, activeRoles, onTokens }: {
             {qaState === "recording" && currentQuestion && (
                 <Card className="border-primary/40 bg-primary/5">
                     <CardHeader className="pb-2">
-                        <CardTitle className="text-sm flex items-center gap-2">
+                        <CardTitle className="text-base flex items-center gap-2">
                             <span>{displayEmoji}</span>{displayName} asks:
-                            {isCoach && <span className="text-xs text-muted-foreground ml-auto">👁 Gaze tracking active</span>}
+                            {isCoach && <span className="text-sm text-muted-foreground ml-auto">Gaze tracking active</span>}
                         </CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <p className="text-base font-medium leading-relaxed">&ldquo;{currentQuestion}&rdquo;</p>
+                        <p className="text-xl font-medium leading-relaxed text-foreground">&ldquo;{currentQuestion}&rdquo;</p>
                     </CardContent>
                 </Card>
             )}
 
             {qaState === "recording" && (
                 <div className="space-y-3">
-                    <p className="text-sm text-muted-foreground">Record your answer (max 30 seconds):</p>
+                    <p className="text-base text-foreground/85">Record your answer (max 30 seconds):</p>
                     <VideoRecorder onRecorded={handleAnswerSubmit} enableGaze={isCoach} />
                 </div>
             )}

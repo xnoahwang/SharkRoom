@@ -63,17 +63,17 @@
   --primary-foreground: oklch(0.12 0.03 265);
   --secondary: oklch(0.18 0.03 265);
   --secondary-foreground: oklch(0.9 0.02 95);
-  --muted: oklch(0.18 0.025 265);
-  --muted-foreground: oklch(0.68 0.03 95);
+  --muted: oklch(0.2 0.025 265);
+  --muted-foreground: oklch(0.82 0.02 95);
   --accent: oklch(0.22 0.04 265);
   --accent-foreground: oklch(0.94 0.01 95);
   --destructive: oklch(0.62 0.22 25);
   --border: oklch(0.28 0.04 265);
   --input: oklch(0.22 0.04 265);
   --ring: oklch(0.78 0.14 85);
-  --score-high: oklch(0.72 0.17 145);
-  --score-mid: oklch(0.78 0.14 85);
-  --score-low: oklch(0.63 0.2 25);
+  --score-high: oklch(0.8 0.16 145);
+  --score-mid: oklch(0.86 0.13 85);
+  --score-low: oklch(0.78 0.18 25);
   --chart-1: oklch(0.78 0.14 85);
   --chart-2: oklch(0.72 0.17 145);
   --chart-3: oklch(0.63 0.2 25);
@@ -95,11 +95,24 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground text-base leading-relaxed antialiased;
   }
   html {
-    @apply font-sans;
+    @apply font-sans text-[17px];
   }
+}
+
+/* Readable copy on dark studio — prefer over text-xs + muted */
+.text-body {
+  @apply text-base leading-relaxed text-foreground/92;
+}
+
+.text-secondary {
+  @apply text-sm leading-relaxed text-muted-foreground;
+}
+
+.text-label {
+  @apply text-sm font-semibold uppercase tracking-wide text-foreground/80;
 }
 
 /* Broadcast atmosphere */

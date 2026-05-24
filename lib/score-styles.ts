@@ -7,9 +7,9 @@ export function scoreTextClass(score: number): string {
 }
 
 export function scoreBarColor(score: number): string {
-  if (score >= 7) return "var(--score-high)"
-  if (score >= 5) return "var(--score-mid)"
-  return "var(--score-low)"
+  if (score >= 7) return "oklch(0.72 0.17 145)"
+  if (score >= 5) return "oklch(0.78 0.14 85)"
+  return "oklch(0.7 0.18 25)"
 }
 
 export function priorityPanelClass(priority: FeedbackItem["priority"]): string {

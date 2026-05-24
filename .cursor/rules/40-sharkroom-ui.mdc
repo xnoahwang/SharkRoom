@@ -12,6 +12,7 @@ alwaysApply: false
 - **Audience** — hackathon judges and founders reviewing a pitch
 
 ## Must
+- **Readability:** body copy minimum 16px (`text-base`), secondary copy `text-sm`+, never `text-[10px]` for paragraphs; prefer `text-body` / `text-secondary` utilities from globals.css
 - Use `font-display` (Bebas Neue) for hero and score headlines only; body stays sans
 - Lucide icons for navigation, tabs, upload, progress — no emoji in chrome
 - Persona emoji only inside judge content cards, not tab labels
