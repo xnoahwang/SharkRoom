@@ -3,6 +3,8 @@
 🏆 **1st Place** — Cursor Community Hackathon @ SAIT (May 2026)
 Built by Felix Gabriel Montañez & Xujun Wang
 
+> Originally developed at [felix101930/CursorHack](https://github.com/felix101930/CursorHack); this repo is a maintained mirror.
+
 **Every AI pitch tool tells you what to say. None of them check if it's true.**
 
 Shark Room is the first pitch simulator that fact-checks your claims against live web sources before the judges score you — so you find out your $30B market size is fabricated before an investor does.
