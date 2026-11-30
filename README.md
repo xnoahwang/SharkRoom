@@ -5,11 +5,9 @@ Built by Felix Gabriel Montañez & Xujun Wang
 
 > Originally developed at [felix101930/CursorHack](https://github.com/felix101930/CursorHack); this repo is a maintained mirror.
 
-**Every AI pitch tool tells you what to say. None of them check if it's true.**
+Shark Room is a pitch practice tool. Upload your pitch video and face a panel of AI judges modeled on Shark Tank personalities. They watch the pitch and answer in their own voice — Mark Cuban with the notes he is known for, Barbara Corcoran with hers — so you can rehearse the room, see what failed to land, and adjust the pitch.
 
-Shark Room is the first pitch simulator that fact-checks your claims against live web sources before the judges score you — so you find out your $30B market size is fabricated before an investor does.
-
-Upload your pitch video. Shark Room verifies your numbers with Google Search, then routes the results to five AI judges (each a named persona with a distinct scoring lens) who evaluate your pitch knowing exactly which of your facts held up. Then it puts you through a live Q&A with webcam recording and real-time eye contact tracking.
+Gemini watches the video: the words, the delivery, and who the product is for. After the verdict you can take their questions on camera. The same session can also fact-check the numbers you cite.
 
 ## Screenshots
 
@@ -24,31 +22,26 @@ Upload your pitch video. Shark Room verifies your numbers with Google Search, th
 
 ---
 
+## A session
 
+1. **Upload the pitch** — a video of you pitching. Paste competition rules or a PDF if the judges should score against those criteria.
+2. **Face the panel** — Gemini hands the video to the judges. Each persona scores and advises in character.
+3. **Adjust** — take that feedback and pitch again.
+4. **Answer their questions** — a judge asks about something you left open. You record a short answer. MediaPipe tracks eye contact while they judge whether you actually answered.
 
-Practicing a pitch is hard. Friends are too nice. Advisors are too expensive. ChatGPT just agrees with you. And nobody checks whether the market size you cited is actually real.
+### The panel
 
-## What Makes This Different
+Five roles. Every named persona in a role weighs in. A CTO panel joins only when the pitch is for a tech product. The end user is inferred from the video.
 
-Most AI pitch tools generate generic feedback. Shark Room does three things no other tool does:
+- **Investor** — Mark Cuban, Barbara Corcoran, Kevin O'Leary. Market, moat, the ask.
+- **CFO** — Kevin O'Leary, Warren Buffett. Financials, unit economics, return.
+- **CTO** — Jensen Huang, Elon Musk, Linus Torvalds. Feasibility and scale. Tech pitches only.
+- **End user** — drawn from the video, then grounded in what people say on forums and reviews.
+- **Presentation coach** — Vinh Giang, Simon Sinek. Delivery, voice, structure.
 
-1. **Fact-checks your claims in real time** — every verifiable number is checked against live Google Search before judges see it. Judges know which facts survived.
-2. **Grounds End User feedback in real community research** — Gemini searches Reddit, forums, and review sites to find what your actual target users say about products like yours. The End User judge reacts to real sentiment, not AI guesses.
-3. **Named personas with distinct scoring lenses** — not "an investor" but Mark Cuban, Barbara Corcoran, or Kevin O'Leary, each with their documented criteria and characteristic voice.
+### Fact-check
 
-## What Shark Room Does
-
-1. **Upload your pitch video** — Shark Room sends it to Gemini for full analysis: transcript, content, delivery, body language, and who your end users actually are.
-2. **Fact-check your claims** — Every verifiable number and market claim is checked against live Google Search results. Judges know which of your facts held up and which didn't before they score you.
-3. **Face the judges** — Five AI personas evaluate your pitch from their own angle:
-
-   - **Investor** (Mark Cuban, Barbara Corcoran, Kevin O'Leary) — market, moat, ask
-   - **CFO** (Kevin O'Leary, Warren Buffett) — financials, unit economics, return
-   - **CTO** (Jensen Huang, Elon Musk, Linus Torvalds) — technical feasibility, scalability
-   - **End User** — AI-inferred from your video, grounded in real community research
-   - **Presentation Coach** (Vinh Giang, Simon Sinek) — delivery, vocal presence, structure
-4. **Q&A practice** — Each judge asks you a question drawn from their unresolved concerns. You record a 30-second video answer. The coach tracks your eye contact in real time using MediaPipe. Judges evaluate whether you actually answered the question.
-5. **Bring your own criteria** — Upload competition rules or judging criteria as context. Judges will score against those standards instead of generic ones.
+Shark Room also checks verifiable numbers and market claims against live Google Search, and tells the judges which claims held up. For the end-user seat, Gemini looks through Reddit, forums, and reviews so that reaction sits on what people actually say.
 
 ---
 
@@ -82,7 +75,7 @@ npm run dev
 npm run build && npm start
 ```
 
-Or double-click `start.bat` (dev) / `start-prod.bat` (production).
+Or double-click `start-dev.bat` (dev) / `start.bat` (production build, then start).
 
 ### Changing the model
 
@@ -120,7 +113,7 @@ We used Cursor as a full engineering partner, not just autocomplete:
 
 ## Team
 
-- ****Felix Gabriel Montanez** — Frontend, UX, studio theme, component architecture, demo mode**
+- **Felix Gabriel Montañez** — Frontend, UX, studio theme, component architecture, demo mode
 - **Xujun Wang** — Backend, AI pipeline, Gemini integration, MediaPipe, token tracking
 
 ---
