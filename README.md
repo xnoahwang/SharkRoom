@@ -65,13 +65,15 @@ Most AI pitch tools generate generic feedback. Shark Room does three things no o
 
 ## How to Run
 
+This repo does not ship a Gemini API key. Live analysis uses **your own** key from [Google AI Studio](https://aistudio.google.com/apikey). The app calls `gemini-3.1-flash-lite`.
+
 ```bash
 # Install
 npm install
 
-# Add your API key
+# Add your own key
 cp .env.example .env.local
-# Fill in GEMINI_API_KEY
+# Set GEMINI_API_KEY to your key
 
 # Dev
 npm run dev
@@ -82,11 +84,25 @@ npm run build && npm start
 
 Or double-click `start.bat` (dev) / `start-prod.bat` (production).
 
+### Changing the model
+
+This was a hackathon build, and a few things are hardcoded because there was no time to make them configurable. The model id is one of those: every live call uses the string `gemini-3.1-flash-lite`. To point Shark Room at another Gemini model, change that string yourself. Search the repo for it. The calls are in:
+
+- `lib/llm/gemini.ts`
+- `lib/llm/customer-voice.ts`
+- `app/api/analyze/route.ts`
+- `app/api/prescreen/route.ts`
+- `app/api/persona/route.ts`
+- `app/api/qa/question/route.ts`
+- `app/api/qa/evaluate/route.ts`
+
+Your key still has to be a Gemini key that can call whatever model id you put there.
+
 ---
 
 ## Demo Mode
 
-Set `DEMO_MODE=true` in `.env.local` to bypass Gemini and return a pre-built golden fixture instantly. Use this for demos when you can't risk API latency.
+Set `DEMO_MODE=true` in `.env.local` to skip the Gemini calls and return a pre-built golden fixture instantly. Use this when you want the UI without an API key, or when you can't risk API latency.
 
 ---
 
